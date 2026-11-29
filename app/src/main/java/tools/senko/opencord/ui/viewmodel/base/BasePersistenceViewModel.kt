@@ -20,6 +20,14 @@ abstract class BasePersistenceViewModel(
             persistentDataManager.persistentChannelId = value
         }
 
+    /** The channel open in the chat */
+    protected val openChannel
+        get() = persistentDataManager.openChannel
+
+    protected fun setOpenChannel(guildId: Long, channelId: Long) {
+        persistentDataManager.setOpenChannel(guildId, channelId)
+    }
+
     protected var persistentCollapsedCategories
         get() = persistentDataManager.collapsedCategories
         set(value) {

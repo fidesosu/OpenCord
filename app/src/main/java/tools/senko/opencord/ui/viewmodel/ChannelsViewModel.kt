@@ -104,6 +104,7 @@ class ChannelsViewModel(
     private val allChannelItems = mutableMapOf<Long, ChannelItemData>()
 
     fun load() {
+        updateSelectedChannel()
         if (persistentGuildId <= 0L) return
 
         viewModelScope.coroutineContext.cancelChildren()
@@ -300,8 +301,13 @@ class ChannelsViewModel(
     }
 
     fun selectChannel(channelId: Long) {
-        selectedChannelId = channelId
-        persistentChannelId = channelId
+        setOpenChannel(persistentGuildId, channelId)
+    }
+
+    /** The open channel, when it's in the guild shown here */
+    private fun updateSelectedChannel() {
+        val open = openChannel.value
+        selectedChannelId = if (open.guildId == persistentGuildId) open.channelId else 0L
     }
 
     fun toggleCategory(categoryId: Long) {
@@ -318,8 +324,6 @@ class ChannelsViewModel(
         if (persistentGuildId != 0L) {
             load()
         }
-        if (persistentChannelId != 0L) {
-            selectedChannelId = persistentChannelId
-        }
+        openChannel.collectIn(viewModelScope) { updateSelectedChannel() }
     }
 }

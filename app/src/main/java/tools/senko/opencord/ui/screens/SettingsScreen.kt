@@ -19,6 +19,10 @@ import androidx.core.net.toUri
 import org.koin.compose.viewmodel.koinViewModel
 import tools.senko.opencord.BuildConfig
 import tools.senko.opencord.R
+import tools.senko.opencord.manager.AppIcon
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.colorResource
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.SettingsViewModel
@@ -117,6 +121,31 @@ fun Settings(
                 }
             }
 
+            item(key = "appearance") {
+                SettingsSection(title = "App icon") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        for (icon in AppIcon.entries) {
+                            AppIconOption(
+                                icon = icon,
+                                selected = icon == viewModel.appIcon,
+                                onClick = { viewModel.selectAppIcon(icon) },
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Some launchers take a moment to show the new icon, and may remove it from the home screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    )
+                }
+            }
+
             item(key = "about") {
                 SettingsSection(title = "About") {
                     SettingsRow(
@@ -137,6 +166,37 @@ fun Settings(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AppIconOption(
+    icon: AppIcon,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = colorResource(icon.background),
+            border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Image(
+                painter = painterResource(icon.foreground),
+                contentDescription = icon.label,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Text(
+            text = icon.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

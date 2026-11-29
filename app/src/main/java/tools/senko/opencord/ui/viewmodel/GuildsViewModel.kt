@@ -30,6 +30,7 @@ class GuildsViewModel(
         private set
 
     fun selectDirectMessages() {
+        persistentGuildId = DIRECT_MESSAGES_ID
         directMessagesSelected = true
         guildItemRefs.values
             .find { it.selected }

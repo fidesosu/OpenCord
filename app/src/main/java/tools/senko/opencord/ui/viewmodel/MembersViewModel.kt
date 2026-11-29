@@ -32,10 +32,10 @@ class MembersViewModel(
 
     /** Loads the list for the channel open in the chat */
     fun load() {
-        val channelId = persistentChannelId
+        val (guildId, channelId) = openChannel.value
         if (channelId <= 0L) return
 
-        if (persistentGuildId == GuildsViewModel.DIRECT_MESSAGES_ID) {
+        if (guildId == GuildsViewModel.DIRECT_MESSAGES_ID) {
             showingDirectMessage = true
             memberListStore.clear()
             viewModelScope.launch {
@@ -49,10 +49,10 @@ class MembersViewModel(
                     .associate { it.index to it.value }
                 size = members.size + 1
             }
-        } else if (persistentGuildId > 0L) {
+        } else if (guildId > 0L) {
             showingDirectMessage = false
             viewModelScope.launch {
-                memberListStore.subscribe(persistentGuildId, channelId)
+                memberListStore.subscribe(guildId, channelId)
             }
         }
     }

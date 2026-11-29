@@ -19,18 +19,19 @@ class DirectMessagesViewModel(
     var channels by mutableStateOf(privateChannelStore.channels.value)
         private set
 
-    var selectedChannelId by mutableStateOf(
-        if (persistentGuildId == GuildsViewModel.DIRECT_MESSAGES_ID) persistentChannelId else 0L,
-    )
+    /** The open DM, if the open channel is one */
+    var selectedChannelId by mutableStateOf(0L)
         private set
 
     fun selectChannel(channelId: Long) {
-        persistentGuildId = GuildsViewModel.DIRECT_MESSAGES_ID
-        persistentChannelId = channelId
-        selectedChannelId = channelId
+        setOpenChannel(GuildsViewModel.DIRECT_MESSAGES_ID, channelId)
     }
 
     init {
+        openChannel.collectIn(viewModelScope) { open ->
+            selectedChannelId = if (open.guildId == GuildsViewModel.DIRECT_MESSAGES_ID) open.channelId else 0L
+        }
+
         privateChannelStore.channels.collectIn(viewModelScope) {
             channels = it
         }

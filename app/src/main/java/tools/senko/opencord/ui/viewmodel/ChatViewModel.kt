@@ -86,7 +86,7 @@ class ChatViewModel(
 
     /** The open channel (guild channel or DM) */
     val channelId: Long
-        get() = persistentChannelId
+        get() = openChannel.value.channelId
     var currentUserId by mutableStateOf<Long?>(null)
         private set
 
@@ -108,8 +108,8 @@ class ChatViewModel(
 
     /** @param refresh fetch from Discord even when the messages are cached */
     fun load(refresh: Boolean = false) {
-        val channelId = persistentDataManager.persistentChannelId
-        if (channelId <= 0L || persistentDataManager.persistentGuildId == 0L) return
+        val channelId = openChannel.value.channelId
+        if (channelId <= 0L) return
 
         viewModelScope.coroutineContext.cancelChildren()
         composerStore.setMode(ComposerMode.Normal)
@@ -243,15 +243,15 @@ class ChatViewModel(
                 ?: false
 
             if (meReacted) {
-                api.removeMeReaction(persistentChannelId, messageId, emoji)
+                api.removeMeReaction(channelId, messageId, emoji)
             } else {
-                api.addMeReaction(persistentChannelId, messageId, emoji)
+                api.addMeReaction(channelId, messageId, emoji)
             }
         }
     }
 
     init {
-        if (persistentGuildId != 0L && persistentChannelId != 0L) {
+        if (openChannel.value.channelId > 0L) {
             load()
         }
 

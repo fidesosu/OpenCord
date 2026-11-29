@@ -39,7 +39,7 @@ fun GuildsListLoaded(
                     RegularGuildItem(
                         modifier = Modifier.fillParentMaxWidth(),
                         selected = directMessagesSelected,
-                        showIndicator = true,
+                        showIndicator = false, // TODO: unread state
                         onClick = onDirectMessagesSelect,
                     ) {
                         GuildsListHeaderItem()
@@ -63,7 +63,7 @@ fun GuildsListLoaded(
                     RegularGuildItem(
                         modifier = Modifier.fillParentMaxWidth(),
                         selected = item.selected,
-                        showIndicator = true,
+                        showIndicator = false, // TODO: unread state
                         onClick = { onGuildSelect(guild.id) },
                     ) {
                         if (guild.iconUrl != null) {

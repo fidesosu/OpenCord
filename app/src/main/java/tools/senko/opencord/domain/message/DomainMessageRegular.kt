@@ -48,6 +48,16 @@ data class DomainMessageRegular(
         get() = editedTimestamp != null
 
     // Collapse twitter embeds into a single visible embed with multiple images
+    /**
+     * The message is nothing but a link to media that Discord embedded (a picture or GIF),
+     * so the link itself doesn't need to be shown, like in the official client
+     */
+    val isOnlyMediaLink by lazy {
+        val link = content.trim().removeSurrounding("<", ">")
+        link.isNotEmpty() && !link.contains(' ') &&
+            embeds.any { it.isMediaOnly && it.url == link }
+    }
+
     val isTwitterMultiImageMessage by lazy {
         embeds.isNotEmpty()
                 && embeds.first().url?.startsWith("https://twitter.com/") ?: false

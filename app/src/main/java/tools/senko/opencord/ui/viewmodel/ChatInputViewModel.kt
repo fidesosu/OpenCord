@@ -53,7 +53,7 @@ class ChatInputViewModel(
         if (content.isBlank()) return
 
         val currentMode = mode
-        val channelId = persistentChannelId
+        val channelId = openChannel.value.channelId
         pendingContent = ""
         sendEnabled = false
 
@@ -96,7 +96,7 @@ class ChatInputViewModel(
     }
 
     private val startTyping = throttle(9500, viewModelScope) {
-        runCatching { api.startTyping(persistentChannelId) }
+        runCatching { api.startTyping(openChannel.value.channelId) }
     }
 
     init {

@@ -30,6 +30,7 @@ val managerModule = module {
     single { provideAccountManager(androidContext(), get()) }
     single { providePersistentDataManager(androidContext()) }
     single<ActivityManager> { ActivityManagerImpl(androidContext()) }
+    single<AppIconManager> { AppIconManagerImpl(androidContext()) }
     singleOf(::AccountCookieManagerImpl) bind AccountCookieManager::class
     singleOf(::ClipboardManagerImpl) bind ClipboardManager::class
     singleOf(::ToastManagerImpl) bind ToastManager::class

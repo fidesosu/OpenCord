@@ -124,10 +124,12 @@ fun ChatLoaded(
                                 onAuthorClick = { onUsernameClicked?.invoke(message.author.id) },
                             )
                         },
-                        content = message.contentRendered.ifNotEmptyComposable {
-                            MessageContent(
-                                text = message.contentRendered,
-                            )
+                        content = if (!SHOW_MEDIA_LINKS && message.isOnlyMediaLink) null else {
+                            message.contentRendered.ifNotEmptyComposable {
+                                MessageContent(
+                                    text = message.contentRendered,
+                                )
+                            }
                         },
                         embeds = message.embeds.ifNotEmptyComposable { embeds ->
                             val renderedEmbeds = if (message.isTwitterMultiImageMessage) listOf(embeds.first()) else embeds
@@ -143,6 +145,14 @@ fun ChatLoaded(
                                                 ratio = video.aspectRatio,
                                                 matchHeightConstraintsFirst = true,
                                             ),
+                                    )
+                                } else if (embed.isMediaOnly && (embed.image ?: embed.thumbnail) != null) {
+                                    val media = (embed.image ?: embed.thumbnail)!!
+                                    AttachmentPicture(
+                                        url = media.sizedUrl,
+                                        width = media.width ?: 500,
+                                        height = media.height ?: 500,
+                                        modifier = Modifier.heightIn(max = 400.dp),
                                     )
                                 } else if (embed.isSpotifyEmbed) {
                                     SpotifyEmbed(
@@ -296,3 +306,9 @@ fun ChatLoaded(
         }
     }
 }
+
+/**
+ * Whether a message that's only a link to embedded media (a picture or GIF) still shows
+ * the link. Off like in the official client; meant to become a setting.
+ */
+private const val SHOW_MEDIA_LINKS = false

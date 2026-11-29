@@ -23,8 +23,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         //noinspection OldTargetApi
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.1.0" // 1.0.0 = daily-drivable, on par with the official app
 
         buildConfigField("int", "DISCORD_VERSION_CODE", "$discordVersionCode")
         buildConfigField("String", "DISCORD_VERSION_NAME", "\"$discordVersionName - rn\"")
@@ -44,6 +44,8 @@ android {
         localeFilters += project.projectDir.resolve("src/main/res")
             .listFiles { f -> f.isDirectory }
             ?.mapNotNull { it.name.split("values-").getOrNull(1) }
+            // Only translations (values-fi-rFI), not qualifiers like values-night-v31
+            ?.filter { Regex("""[a-z]{2,3}(-r[A-Z]{2})?""").matches(it) }
             ?: error("could not get res values folders")
     }
 

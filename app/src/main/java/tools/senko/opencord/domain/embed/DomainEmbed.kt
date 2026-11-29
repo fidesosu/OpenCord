@@ -28,6 +28,14 @@ data class DomainEmbed(
     val isVideoOnlyEmbed: Boolean
         get() = video?.proxyUrl != null
 
+    /**
+     * Only media, like Discord's "image" and "gifv" embeds for a linked picture or GIF:
+     * shown as the media itself rather than as a card
+     */
+    val isMediaOnly: Boolean
+        get() = title == null && description == null && author == null && footer == null &&
+            fields.isNullOrEmpty() && (image != null || thumbnail != null || video != null)
+
     val isSpotifyEmbed: Boolean
         get() = provider?.url == "https://spotify.com/"
 

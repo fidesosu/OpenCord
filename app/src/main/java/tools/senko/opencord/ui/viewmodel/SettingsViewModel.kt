@@ -16,6 +16,8 @@ import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.manager.AccountManager
 import tools.senko.opencord.manager.ActivityManager
+import tools.senko.opencord.manager.AppIcon
+import tools.senko.opencord.manager.AppIconManager
 import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.rest.service.DiscordApiService
 import tools.senko.opencord.store.CurrentUserStore
@@ -33,8 +35,18 @@ class SettingsViewModel(
     private val persistentDataManager: PersistentDataManager,
     private val activityManager: ActivityManager,
     private val logger: Logger,
+    private val appIconManager: AppIconManager,
     currentUserStore: CurrentUserStore,
 ) : ViewModel() {
+    var appIcon by mutableStateOf(appIconManager.current)
+        private set
+
+    fun selectAppIcon(icon: AppIcon) {
+        if (icon == appIcon) return
+        appIconManager.setIcon(icon)
+        appIcon = icon
+    }
+
     var user by mutableStateOf<DomainUser?>(null)
         private set
 
@@ -64,7 +76,7 @@ class SettingsViewModel(
 
             accountManager.currentAccountToken = null
             persistentDataManager.persistentGuildId = 0L
-            persistentDataManager.persistentChannelId = 0L
+            persistentDataManager.setOpenChannel(0L, 0L)
 
             activityManager.startActivity(LoginActivity::class)
         }
