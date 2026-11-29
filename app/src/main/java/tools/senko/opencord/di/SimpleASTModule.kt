@@ -10,6 +10,10 @@ val simpleAstModule = module {
     fun provideSimpleAst(): Parser<Any?, Node<Any?>, Any?> {
         return createParser {
             rule(createEscapeRule())
+            rule(createCodeBlockRule())
+            rule(createInlineCodeRule())
+            rule(createMaskedLinkRule())
+            rule(createUrlRule())
             rule(createSpoilerRule())
             rule(createBoldTextRule())
             rule(createUnderlineTextRule())

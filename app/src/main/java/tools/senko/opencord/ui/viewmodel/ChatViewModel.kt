@@ -14,6 +14,12 @@ import tools.senko.opencord.util.collectIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
+import tools.senko.opencord.gateway.DiscordGateway
+import tools.senko.opencord.gateway.event.ReadyEvent
 import kotlinx.coroutines.withContext
 
 @Stable
@@ -23,6 +29,7 @@ class ChatViewModel(
     private val channelStore: ChannelStore,
     private val privateChannelStore: PrivateChannelStore,
     private val composerStore: ComposerStore,
+    private val gateway: DiscordGateway,
     private val currentUserStore: CurrentUserStore,
     private val api: DiscordApiService,
     private val persistentDataManager: PersistentDataManager,
@@ -92,7 +99,15 @@ class ChatViewModel(
             .takeIf { it >= 0 }
     }
 
-    fun load() {
+    /** Observers that outlive [load], which cancels everything in [viewModelScope] */
+    private val longLivedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCleared() {
+        longLivedScope.cancel()
+    }
+
+    /** @param refresh fetch from Discord even when the messages are cached */
+    fun load(refresh: Boolean = false) {
         val channelId = persistentDataManager.persistentChannelId
         if (channelId <= 0L || persistentDataManager.persistentGuildId == 0L) return
 
@@ -108,7 +123,7 @@ class ChatViewModel(
                     ?: if (guildChannel == null) privateChannelStore.fetchChannel(channelId) else null
                 val name = dm?.name ?: guildChannel?.name
                     ?: throw Error("Failed to load channel $channelId")
-                val messages = messageStore.fetchMessages(channelId)
+                val messages = messageStore.fetchMessages(channelId, refresh = refresh)
                     .sortedByDescending { it.id }
 
                 val messageItems = messages.map {
@@ -240,8 +255,16 @@ class ChatViewModel(
             load()
         }
 
-        currentUserStore.observeCurrentUser().collectIn(viewModelScope) { user ->
+        currentUserStore.observeCurrentUser().collectIn(longLivedScope) { user ->
             currentUserId = user.id
+        }
+
+        // A new gateway session (not a resume) doesn't replay what was missed while
+        // disconnected, so the open channel is fetched again
+        gateway.events.filterIsInstance<ReadyEvent>().collectIn(longLivedScope) {
+            if (state == State.Loaded) {
+                load(refresh = true)
+            }
         }
     }
 

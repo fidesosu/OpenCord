@@ -35,11 +35,13 @@ interface MessageStore {
     fun observeMessage(messageId: Long): Flow<MessageEvent>
 
     suspend fun fetchPinnedMessages(channelId: Long): List<DomainMessage>
+    /** @param refresh skip the cache, e.g. when messages may have been missed while disconnected */
     suspend fun fetchMessages(
         channelId: Long,
         after: Long? = null,
         around: Long? = null,
         before: Long? = null,
+        refresh: Boolean = false,
     ): List<DomainMessage>
 
     suspend fun getMessage(messageId: Long): DomainMessage?
@@ -168,6 +170,7 @@ class MessageStoreImpl(
         after: Long?,
         around: Long?,
         before: Long?,
+        refresh: Boolean,
     ): List<DomainMessage> {
         return withContext(Dispatchers.IO) {
             val cachedMessages = when {
@@ -177,7 +180,7 @@ class MessageStoreImpl(
                 else -> cache.messages().getMessagesLast(channelId, 50)
             }
 
-            if (cachedMessages.size >= 50) {
+            if (!refresh && cachedMessages.size >= 50) {
                 cachedMessages.mapNotNull { constructDomainMessage(it) }
             } else {
                 val messages = api.getChannelMessages(
