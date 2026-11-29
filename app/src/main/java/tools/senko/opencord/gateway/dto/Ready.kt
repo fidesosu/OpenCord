@@ -1,5 +1,6 @@
 package tools.senko.opencord.gateway.dto
 
+import tools.senko.opencord.rest.models.ApiChannel
 import tools.senko.opencord.rest.models.ApiGuild
 import tools.senko.opencord.rest.models.user.ApiUser
 import tools.senko.opencord.rest.models.user.settings.ApiUserSettings
@@ -15,11 +16,22 @@ data class Ready(
     @SerialName("guilds")
     val guilds: List<ApiGuild>,
 
+    /** DMs and group DMs */
+    @SerialName("private_channels")
+    val privateChannels: List<ApiChannel> = emptyList(),
+
+    /** The users referred to by id elsewhere in READY (DEDUPLICATE_USER_OBJECTS) */
+    @SerialName("users")
+    val users: List<ApiUser> = emptyList(),
+
     @SerialName("sessions")
     val sessions: List<SessionData>,
 
     @SerialName("session_id")
     val sessionId: String,
+
+    @SerialName("resume_gateway_url")
+    val resumeGatewayUrl: String? = null,
 
     @SerialName("user_settings")
     val userSettings: ApiUserSettings,

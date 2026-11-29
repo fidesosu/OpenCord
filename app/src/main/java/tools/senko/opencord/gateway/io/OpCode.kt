@@ -20,7 +20,10 @@ enum class OpCode(val code: Int) {
     RequestGuildMembers(8),
     InvalidSession(9),
     Hello(10),
-    HeartbeatAck(11);
+    HeartbeatAck(11),
+
+    /** Subscribes to guilds' member lists, typing and activities (what the official client sends) */
+    GuildSubscriptionsBulk(37);
 
     companion object Serializer : KSerializer<OpCode> {
         override val descriptor: SerialDescriptor

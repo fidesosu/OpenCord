@@ -14,6 +14,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 interface Event
 
@@ -113,6 +114,11 @@ class EventDeserializationStrategy(
             EventName.UserSettingsUpdate -> {
                 UserSettingsUpdateEvent(
                     data = decoder.decodeSerializableValue(ApiUserSettingsPartial.serializer()),
+                )
+            }
+            EventName.GuildMemberListUpdate -> {
+                GuildMemberListUpdateEvent(
+                    data = decoder.decodeSerializableValue(JsonObject.serializer()),
                 )
             }
             else -> throw IllegalArgumentException("Unknown event $eventName")

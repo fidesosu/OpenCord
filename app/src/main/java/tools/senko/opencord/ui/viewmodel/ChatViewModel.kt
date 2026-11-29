@@ -21,6 +21,8 @@ class ChatViewModel(
     private val messageStore: MessageStore,
     private val reactionStore: ReactionStore,
     private val channelStore: ChannelStore,
+    private val privateChannelStore: PrivateChannelStore,
+    private val composerStore: ComposerStore,
     private val currentUserStore: CurrentUserStore,
     private val api: DiscordApiService,
     private val persistentDataManager: PersistentDataManager,
@@ -70,6 +72,14 @@ class ChatViewModel(
 
     var channelName by mutableStateOf("")
         private set
+
+    /** Whether the open channel is a DM or group DM rather than a guild channel */
+    var isDirectMessage by mutableStateOf(false)
+        private set
+
+    /** The open channel (guild channel or DM) */
+    val channelId: Long
+        get() = persistentChannelId
     var currentUserId by mutableStateOf<Long?>(null)
         private set
 
@@ -84,14 +94,19 @@ class ChatViewModel(
 
     fun load() {
         val channelId = persistentDataManager.persistentChannelId
-        if (channelId <= 0L || persistentDataManager.persistentGuildId <= 0L) return
+        if (channelId <= 0L || persistentDataManager.persistentGuildId == 0L) return
 
         viewModelScope.coroutineContext.cancelChildren()
+        composerStore.setMode(ComposerMode.Normal)
 
         state = State.Loading
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val channel = channelStore.fetchChannel(channelId)
+                val privateChannel = privateChannelStore.getChannel(channelId)
+                val guildChannel = if (privateChannel == null) channelStore.fetchChannel(channelId) else null
+                val dm = privateChannel
+                    ?: if (guildChannel == null) privateChannelStore.fetchChannel(channelId) else null
+                val name = dm?.name ?: guildChannel?.name
                     ?: throw Error("Failed to load channel $channelId")
                 val messages = messageStore.fetchMessages(channelId)
                     .sortedByDescending { it.id }
@@ -122,7 +137,8 @@ class ChatViewModel(
                 }
 
                 withContext(Dispatchers.Main) {
-                    channelName = channel.name
+                    channelName = name
+                    isDirectMessage = dm != null
 
                     sortedMessages.clear()
                     sortedMessages.addAll(messageItems)

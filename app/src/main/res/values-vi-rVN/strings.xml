@@ -5,7 +5,6 @@
     <string name="nav_open_search">Tìm kiếm trong kênh</string>
     <string name="nav_open_mentions">Xem ai đã đề cập bạn</string>
     <string name="login_landing_title">Chào mừng đến OpenCord!</string>
-    <string name="login_landing_subtitle">Tham gia cùng với hơn 0 người sử dụng OpenCord thay thế cho ứng dụng Discord.</string>
     <string name="login_login_title">Chào mừng bạn quay trở lại!</string>
     <string name="login_login_subtitle">Chúng tôi rất mừng vì bạn đã quay lại!</string>
     <string name="login_action_login">Đăng nhập</string>

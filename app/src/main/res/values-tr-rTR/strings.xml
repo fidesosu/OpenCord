@@ -5,7 +5,6 @@
     <string name="nav_open_search">Open channel search</string>
     <string name="nav_open_mentions">View global mentions</string>
     <string name="login_landing_title">OpenCord\'a Hoşgeldiniz!</string>
-    <string name="login_landing_subtitle">OpenCord\'u resmi Discord uygulamasına bir alternatif olarak kullanan 0 kişiye katılın.</string>
     <string name="login_login_title">Tekrar Hoşgeldiniz!</string>
     <string name="login_login_subtitle">Sizi tekrar görmek için çok heyecanlıyız!</string>
     <string name="login_action_login">Giriş Yap</string>

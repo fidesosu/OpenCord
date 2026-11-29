@@ -5,7 +5,6 @@
     <string name="nav_open_search">Abrir pesquisa de canal</string>
     <string name="nav_open_mentions">Ver menções globais</string>
     <string name="login_landing_title">Bem-vindo ao OpenCord!</string>
-    <string name="login_landing_subtitle">Junte-se a mais de 0 pessoas que usam OpenCord como uma alternativa ao aplicativo padrão Discord.</string>
     <string name="login_login_title">Bem-vindo de volta!</string>
     <string name="login_login_subtitle">Estamos tão animados por vê-lo de novo!</string>
     <string name="login_action_login">Entrar</string>

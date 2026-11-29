@@ -5,7 +5,6 @@
     <string name="nav_open_search">チャンネル検索を開く</string>
     <string name="nav_open_mentions">グローバルメンションを表示</string>
     <string name="login_landing_title">OpenCordへようこそ！</string>
-    <string name="login_landing_subtitle">Discordアプリの代わりにOpenCordを使っている0人以上のユーザーに参加しましょう。</string>
     <string name="login_login_title">おかえりなさい！</string>
     <string name="login_login_subtitle">またお会いできるのが楽しみです！</string>
     <string name="login_action_login">ログイン</string>

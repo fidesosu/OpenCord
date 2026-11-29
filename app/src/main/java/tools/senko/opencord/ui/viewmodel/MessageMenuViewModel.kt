@@ -1,5 +1,11 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.store.ComposerStore
+
+import tools.senko.opencord.store.ComposerMode
+
+import kotlinx.coroutines.NonCancellable
+
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +34,7 @@ class MessageMenuViewModel(
     private val api: DiscordApiService,
     private val clipboard: ClipboardManager,
     private val toasts: ToastManager,
+    private val composer: ComposerStore,
 ) : ViewModel() {
     sealed interface State {
         object Loading : State
@@ -55,18 +62,45 @@ class MessageMenuViewModel(
 
     val frequentReactions = mutableListOf<DomainEmoji>()
 
-    fun onReply() {}
-    fun onEdit() {}
+    fun onReply() {
+        composer.setMode(ComposerMode.Reply(message ?: return))
+        state = State.Closing
+    }
+
+    fun onEdit() {
+        if (!isEditable) return
+        composer.setMode(ComposerMode.Edit(message ?: return))
+        state = State.Closing
+    }
+
+    fun onReact(emoji: DomainEmoji) {
+        val msg = message ?: return
+        state = State.Closing
+        runAction("Couldn't add the reaction") {
+            api.addMeReaction(msg.channelId, msg.id, emoji)
+        }
+    }
 
     fun onDelete() {
         if (!isDeletable) return
         val msg = message ?: return
 
-        viewModelScope.launch {
+        runAction("Couldn't delete the message") {
             api.deleteChannelMessage(
                 channelId = msg.channelId,
                 messageId = msg.id,
             )
+        }
+    }
+
+    /** Runs an API call for a menu action, telling the user when it fails */
+    private fun runAction(failureMessage: String, block: suspend () -> Unit) {
+        viewModelScope.launch(NonCancellable) {
+            try {
+                block()
+            } catch (e: Exception) {
+                toasts.showToast(failureMessage)
+            }
         }
     }
 
@@ -80,8 +114,15 @@ class MessageMenuViewModel(
         toasts.showToast("Copied message!")
     }
 
-    fun onMarkUnread() {}
-    fun togglePinned() {}
+    fun togglePinned() {
+        val msg = message ?: return
+        val pin = pinState == PinState.Pinnable
+        state = State.Closing
+        runAction(if (pin) "Couldn't pin the message" else "Couldn't unpin the message") {
+            if (pin) api.pinMessage(msg.channelId, msg.id) else api.unpinMessage(msg.channelId, msg.id)
+            toasts.showToast(if (pin) "Pinned message" else "Unpinned message")
+        }
+    }
 
     fun onCopyId() {
         val id = message?.id ?: return
@@ -115,8 +156,8 @@ class MessageMenuViewModel(
                 },
             )
 
-            // TODO: message permissions
-            pinState = PinState.None
+            // TODO: message permissions; until then, Discord refuses what isn't allowed
+            pinState = if (message.pinned) PinState.Unpinnable else PinState.Pinnable
             isDeletable = currentUser.id == message.author.id
             isEditable = currentUser.id == message.author.id
             this@MessageMenuViewModel.message = message
@@ -134,7 +175,6 @@ class MessageMenuViewModel(
         currentUserStore.observeCurrentUser().collectIn(viewModelScope) { user ->
             if (message == null) return@collectIn
 
-            pinState = PinState.None
             isDeletable = user.id == message?.author?.id
             isEditable = user.id == message?.author?.id
         }

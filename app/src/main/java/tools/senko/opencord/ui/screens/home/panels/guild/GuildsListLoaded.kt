@@ -23,6 +23,8 @@ import tools.senko.opencord.ui.viewmodel.GuildsViewModel.GuildItem
 fun GuildsListLoaded(
     items: SnapshotStateList<GuildItem>,
     onGuildSelect: (Long) -> Unit,
+    onDirectMessagesSelect: () -> Unit,
+    directMessagesSelected: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -36,9 +38,9 @@ fun GuildsListLoaded(
                 is GuildItem.Header -> {
                     RegularGuildItem(
                         modifier = Modifier.fillParentMaxWidth(),
-                        selected = false,
-                        showIndicator = false,
-                        onClick = {},
+                        selected = directMessagesSelected,
+                        showIndicator = true,
+                        onClick = onDirectMessagesSelect,
                     ) {
                         GuildsListHeaderItem()
                     }

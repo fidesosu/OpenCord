@@ -14,4 +14,7 @@ val viewModelModule = module {
     viewModelOf(::MessageMenuViewModel)
     viewModelOf(::MentionsViewModel)
     viewModelOf(::ChatInputViewModel)
+    viewModelOf(::DirectMessagesViewModel)
+    viewModelOf(::MembersViewModel)
+    viewModelOf(::SettingsViewModel)
 }

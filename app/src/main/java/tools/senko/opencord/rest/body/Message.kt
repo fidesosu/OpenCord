@@ -20,4 +20,42 @@ data class MessageBody(
 
     @EncodeDefault
     val nonce: String = NonceGenerator.nowSnowflake(),
+
+    /** The message this one replies to */
+    @SerialName("message_reference")
+    val messageReference: MessageReferenceBody? = null,
+
+    /** Only sent with replies, to choose whether the replied-to user is pinged */
+    @SerialName("allowed_mentions")
+    val allowedMentions: AllowedMentionsBody? = null,
+)
+
+@Serializable
+data class MessageReferenceBody(
+    @SerialName("channel_id")
+    val channelId: String,
+
+    @SerialName("message_id")
+    val messageId: String,
+
+    @SerialName("guild_id")
+    val guildId: String? = null,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class AllowedMentionsBody(
+    @EncodeDefault
+    @SerialName("parse")
+    val parse: List<String> = listOf("users", "roles", "everyone"),
+
+    @EncodeDefault
+    @SerialName("replied_user")
+    val repliedUser: Boolean = true,
+)
+
+@Serializable
+data class MessageEditBody(
+    @SerialName("content")
+    val content: String,
 )

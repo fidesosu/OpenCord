@@ -10,7 +10,10 @@ import kotlinx.serialization.encoding.Encoder
 
 @Serializable(EventName.Serializer::class)
 enum class EventName(val eventName: String) {
+    /** Any event this client doesn't handle (yet) */
+    Unknown(""),
     Ready("READY"),
+    Resumed("RESUMED"),
     UserUpdate("USER_UPDATE"),
     GuildCreate("GUILD_CREATE"),
     GuildUpdate("GUILD_UPDATE"),
@@ -27,6 +30,7 @@ enum class EventName(val eventName: String) {
     MessageReactionRemoveAll("MESSAGE_REACTION_REMOVE_ALL"),
     SessionsReplace("SESSIONS_REPLACE"),
     GuildMemberChunk("GUILD_MEMBER_CHUNK"),
+    GuildMemberListUpdate("GUILD_MEMBER_LIST_UPDATE"),
     UserSettingsUpdate("USER_SETTINGS_UPDATE"),
     UserSettingsProtoUpdate("USER_SETTINGS_PROTO_UPDATE"),
     PresenceUpdate("PRESENCE_UPDATE");
@@ -38,7 +42,7 @@ enum class EventName(val eventName: String) {
 
         override fun deserialize(decoder: Decoder): EventName {
             val event = decoder.decodeString()
-            return fromValue(event) ?: throw IllegalArgumentException("Unknown event $event")
+            return fromValue(event) ?: Unknown
         }
 
         override fun serialize(encoder: Encoder, value: EventName) {

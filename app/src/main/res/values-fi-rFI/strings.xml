@@ -5,7 +5,6 @@
     <string name="nav_open_search">Open channel search</string>
     <string name="nav_open_mentions">View global mentions</string>
     <string name="login_landing_title">Tervetuloa OpenCordiin!</string>
-    <string name="login_landing_subtitle">Liity yli 0 henkilöön, jotka käyttävät OpenCordia vaihtoehtona viralliselle Discord-sovellukselle.</string>
     <string name="login_login_title">Tervetuloa takaisin!</string>
     <string name="login_login_subtitle">Olemme erittäin innoissamme jälleennäkemisestäsi!</string>
     <string name="login_action_login">Kirjaudu</string>

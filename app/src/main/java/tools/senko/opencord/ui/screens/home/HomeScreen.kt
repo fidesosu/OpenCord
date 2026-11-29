@@ -25,6 +25,10 @@ import tools.senko.opencord.ui.screens.home.panels.member.MembersList
 import tools.senko.opencord.ui.util.animateCornerBasedShapeAsState
 import tools.senko.opencord.ui.viewmodel.ChannelsViewModel
 import tools.senko.opencord.ui.viewmodel.ChatViewModel
+import tools.senko.opencord.ui.viewmodel.DirectMessagesViewModel
+import tools.senko.opencord.ui.viewmodel.MembersViewModel
+import androidx.compose.runtime.LaunchedEffect
+import tools.senko.opencord.ui.screens.home.panels.dm.DirectMessagesList
 import tools.senko.opencord.ui.viewmodel.CurrentUserViewModel
 import tools.senko.opencord.ui.viewmodel.GuildsViewModel
 import io.github.materiiapps.panels.SwipePanels
@@ -45,6 +49,15 @@ fun HomeScreen(
     val chatViewModel: ChatViewModel = koinViewModel()
     val guildsViewModel: GuildsViewModel = koinViewModel()
     val channelsViewModel: ChannelsViewModel = koinViewModel()
+    val directMessagesViewModel: DirectMessagesViewModel = koinViewModel()
+    val membersViewModel: MembersViewModel = koinViewModel()
+
+    // The member list follows the open channel, like the official client
+    LaunchedEffect(chatViewModel.state, chatViewModel.channelName) {
+        if (chatViewModel.state == ChatViewModel.State.Loaded) {
+            membersViewModel.load()
+        }
+    }
 
     val channelsListState = rememberLazyListState()
     val panelState = rememberSwipePanelsState()
@@ -76,16 +89,30 @@ fun HomeScreen(
                             .fillMaxHeight()
                             .width(72.dp),
                         onGuildSelect = channelsViewModel::load,
+                        onDirectMessagesSelect = {},
                         viewModel = guildsViewModel,
                     )
-                    ChannelsList(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .weight(1f),
-                        onChannelSelect = chatViewModel::load,
-                        viewModel = channelsViewModel,
-                        lazyListState = channelsListState,
-                    )
+                    if (guildsViewModel.directMessagesSelected) {
+                        DirectMessagesList(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .weight(1f),
+                            onChannelSelect = {
+                                chatViewModel.load()
+                                panelState.close()
+                            },
+                            viewModel = directMessagesViewModel,
+                        )
+                    } else {
+                        ChannelsList(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .weight(1f),
+                            onChannelSelect = chatViewModel::load,
+                            viewModel = channelsViewModel,
+                            lazyListState = channelsListState,
+                        )
+                    }
                 }
                 CurrentUser(
                     modifier = Modifier
@@ -123,7 +150,7 @@ fun HomeScreen(
                 onChannelsButtonClick = panelState::openStart,
                 onMembersButtonClick = panelState::openEnd,
                 onPinsButtonClick = {
-                    onPinsClick(PinsScreenData(channelsViewModel.selectedChannelId))
+                    onPinsClick(PinsScreenData(chatViewModel.channelId))
                 },
                 viewModel = chatViewModel,
                 modifier = Modifier
@@ -142,6 +169,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 MembersList(
+                    viewModel = membersViewModel,
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),

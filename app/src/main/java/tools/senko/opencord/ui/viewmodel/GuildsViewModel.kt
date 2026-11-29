@@ -25,8 +25,20 @@ class GuildsViewModel(
     // Dual reference to all Guild items in listItems for performance
     private val guildItemRefs = mutableMapOf<Long, GuildItem.Guild>()
 
+    /** Whether the DM list (the button above the guilds) is open */
+    var directMessagesSelected by mutableStateOf(persistentGuildId == DIRECT_MESSAGES_ID)
+        private set
+
+    fun selectDirectMessages() {
+        directMessagesSelected = true
+        guildItemRefs.values
+            .find { it.selected }
+            ?.selected = false
+    }
+
     fun selectGuild(guildId: Long) {
         persistentGuildId = guildId
+        directMessagesSelected = false
 
         guildItemRefs.values
             .find { it.selected }
@@ -77,6 +89,11 @@ class GuildsViewModel(
 
             state = State.Loaded // Will have an effect on no-cache app load
         }
+    }
+
+    companion object {
+        /** The persisted "guild" id while a DM is open */
+        const val DIRECT_MESSAGES_ID = -1L
     }
 
     sealed interface State {

@@ -5,7 +5,6 @@
     <string name="nav_open_search">打开频道搜索</string>
     <string name="nav_open_mentions">查看全局提及</string>
     <string name="login_landing_title">欢迎来到 OpenCord！</string>
-    <string name="login_landing_subtitle">加入超过 0 人的行列，使用 OpenCord 作为现有 Discord 应用的替代品。</string>
     <string name="login_login_title">欢迎回来！</string>
     <string name="login_login_subtitle">我们很高兴再次见到您！</string>
     <string name="login_action_login">登录</string>

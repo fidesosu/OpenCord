@@ -106,8 +106,9 @@ class ChannelStoreImpl(
         }
 
         gateway.onEvent<ChannelCreateEvent> {
+            // DMs have no guild; PrivateChannelStore keeps those
             val guildId = it.data.guildId?.value
-                ?: error("no guild id on channel create event")
+                ?: return@onEvent
 
             events.emit(ChannelEvent.Add(it.data.toDomain()))
             cache.channels().insertChannel(it.data.toEntity(guildId))
@@ -115,7 +116,7 @@ class ChannelStoreImpl(
 
         gateway.onEvent<ChannelUpdateEvent> {
             val guildId = it.data.guildId?.value
-                ?: error("no guild id on channel update event")
+                ?: return@onEvent
 
             events.emit(ChannelEvent.Update(it.data.toDomain()))
             cache.channels().insertChannel(it.data.toEntity(guildId))

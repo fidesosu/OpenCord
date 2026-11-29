@@ -25,4 +25,7 @@ data class ApiGuild(
 
     @SerialName("channels")
     val channels: List<ApiChannel>? = null,
+
+    @SerialName("roles")
+    val roles: List<ApiRole>? = null,
 )

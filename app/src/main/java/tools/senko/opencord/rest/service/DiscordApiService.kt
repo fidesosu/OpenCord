@@ -1,5 +1,9 @@
 package tools.senko.opencord.rest.service
 
+import tools.senko.opencord.rest.body.MessageEditBody
+
+import tools.senko.opencord.rest.body.LogoutBody
+
 import tools.senko.opencord.BuildConfig
 import tools.senko.opencord.domain.emoji.DomainEmoji
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
@@ -32,9 +36,15 @@ interface DiscordApiService {
 
     suspend fun postChannelMessage(channelId: Long, body: MessageBody)
     suspend fun deleteChannelMessage(channelId: Long, messageId: Long, reason: String? = null)
+    suspend fun editChannelMessage(channelId: Long, messageId: Long, content: String)
+    suspend fun pinMessage(channelId: Long, messageId: Long)
+    suspend fun unpinMessage(channelId: Long, messageId: Long)
 
     suspend fun updateUserSettings(settings: ApiUserSettingsPartial): ApiUserSettings
     suspend fun startTyping(channelId: Long)
+
+    /** Ends this session's token on Discord's side, like the official client does on logout */
+    suspend fun logout()
 
     suspend fun addMeReaction(channelId: Long, messageId: Long, emoji: DomainEmoji)
     suspend fun removeMeReaction(channelId: Long, messageId: Long, emoji: DomainEmoji)
@@ -85,7 +95,27 @@ class DiscordApiServiceImpl(
             val url = getChannelMessagesUrl(channelId)
             client.post(url) {
                 setBody(body)
-            }
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun editChannelMessage(channelId: Long, messageId: Long, content: String) {
+        withContext(Dispatchers.IO) {
+            client.patch(getChannelMessageUrl(channelId, messageId)) {
+                setBody(MessageEditBody(content))
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun pinMessage(channelId: Long, messageId: Long) {
+        withContext(Dispatchers.IO) {
+            client.put("${getChannelPinsUrl(channelId)}/$messageId").expectSuccess()
+        }
+    }
+
+    override suspend fun unpinMessage(channelId: Long, messageId: Long) {
+        withContext(Dispatchers.IO) {
+            client.delete("${getChannelPinsUrl(channelId)}/$messageId").expectSuccess()
         }
     }
 
@@ -107,6 +137,14 @@ class DiscordApiServiceImpl(
             client.patch(getUserSettingsUrl()) {
                 setBody(settings)
             }.body()
+        }
+    }
+
+    override suspend fun logout() {
+        withContext(Dispatchers.IO) {
+            client.post("$BASE/auth/logout") {
+                setBody(LogoutBody())
+            }
         }
     }
 
@@ -140,6 +178,13 @@ class DiscordApiServiceImpl(
         return withContext(Dispatchers.IO) {
             client.get(getUserMentionsUrl(includeRoles, includeEveryone, guildId, beforeId))
                 .body()
+        }
+    }
+
+    /** The client doesn't throw on error statuses by itself; actions the user takes should */
+    private fun io.ktor.client.statement.HttpResponse.expectSuccess() {
+        if (!status.isSuccess()) {
+            throw IllegalStateException("Discord returned ${status.value} for ${call.request.url.encodedPath}")
         }
     }
 

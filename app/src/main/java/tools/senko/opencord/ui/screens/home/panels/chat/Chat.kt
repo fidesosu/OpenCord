@@ -31,7 +31,7 @@ fun Chat(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (viewModel.channelName.isNotEmpty()) {
+                        if (viewModel.channelName.isNotEmpty() && !viewModel.isDirectMessage) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_tag),
                                 contentDescription = null,
@@ -39,7 +39,7 @@ fun Chat(
                             )
                         }
                         Text(
-                            text = viewModel.channelName,
+                            text = if (viewModel.isDirectMessage) "@${viewModel.channelName}" else viewModel.channelName,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleLarge,
@@ -111,7 +111,12 @@ fun Chat(
                                 bottom = 4.dp,
                             ),
                             hint = {
-                                Text(stringResource(R.string.chat_input_hint, viewModel.channelName))
+                                Text(
+                                    stringResource(
+                                        if (viewModel.isDirectMessage) R.string.chat_input_hint_dm else R.string.chat_input_hint,
+                                        viewModel.channelName,
+                                    ),
+                                )
                             },
                         )
                     }

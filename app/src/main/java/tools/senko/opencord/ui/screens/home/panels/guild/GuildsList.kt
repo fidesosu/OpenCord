@@ -8,6 +8,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun GuildsList(
     onGuildSelect: () -> Unit,
+    onDirectMessagesSelect: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: GuildsViewModel = koinViewModel(),
 ) {
@@ -23,6 +24,11 @@ fun GuildsList(
                     viewModel.selectGuild(it)
                     onGuildSelect()
                 },
+                onDirectMessagesSelect = {
+                    viewModel.selectDirectMessages()
+                    onDirectMessagesSelect()
+                },
+                directMessagesSelected = viewModel.directMessagesSelected,
             )
         }
         GuildsViewModel.State.Error -> {

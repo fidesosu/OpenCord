@@ -19,6 +19,10 @@ interface AccountsDao {
     @Query("UPDATE accounts SET locale = :locale WHERE token = :token")
     fun setLocale(token: String, locale: String?)
 
+    // --------------- Deletes ---------------
+    @Query("DELETE FROM accounts WHERE token = :token")
+    fun deleteAccount(token: String)
+
     // --------------- Queries ---------------
     @Query("SELECT * FROM accounts WHERE token = :token LIMIT 1")
     fun getAccount(token: String): EntityAccount?

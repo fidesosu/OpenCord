@@ -5,7 +5,6 @@
     <string name="nav_open_search">Open channel search</string>
     <string name="nav_open_mentions">View global mentions</string>
     <string name="login_landing_title">Üdvözlünk az OpenCord-ban!</string>
-    <string name="login_landing_subtitle">Csatlakozz több mint 0 személyhez, akik az OpenCord-ot használják az alap Discord alkalmazás helyett.</string>
     <string name="login_login_title">Üdv újra!</string>
     <string name="login_login_subtitle">Izgatottak vagyunk hogy újra láthatunk!</string>
     <string name="login_action_login">Bejelentkezés</string>

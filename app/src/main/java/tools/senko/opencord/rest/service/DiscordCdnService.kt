@@ -12,6 +12,10 @@ class DiscordCdnServiceImpl : DiscordCdnService {
             return "$BASE/embed/avatars/$avatar.png"
         }
 
+        fun getChannelIconUrl(channelId: Long, iconHash: String): String {
+            return "$BASE/channel-icons/$channelId/$iconHash.webp?size=100"
+        }
+
         fun getUserAvatarUrl(userId: Long, avatarHash: String): String {
             return "$BASE/avatars/${userId}/$avatarHash.webp?size=100"
         }

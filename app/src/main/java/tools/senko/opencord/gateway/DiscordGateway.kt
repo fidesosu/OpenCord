@@ -29,6 +29,16 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterOutputStream
 import kotlin.coroutines.CoroutineContext
+import kotlin.random.Random
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import tools.senko.opencord.gateway.io.EventName
 
 interface DiscordGateway : CoroutineScope {
     sealed interface State {
@@ -48,6 +58,9 @@ interface DiscordGateway : CoroutineScope {
     suspend fun disconnect()
 
     suspend fun requestGuildMembers(guildId: Long)
+
+    /** Asks for the member list of [guildId] as seen from [channelId], in [ranges] of list positions */
+    suspend fun subscribeToMemberList(guildId: Long, channelId: Long, ranges: List<IntRange>)
     suspend fun updatePresence(presence: UpdatePresence)
 }
 
@@ -58,11 +71,8 @@ class DiscordGatewayImpl(
     private val propertyProvider: PropertyProvider,
     private val logger: Logger
 ) : DiscordGateway {
-    override val coroutineContext: CoroutineContext
-        get() = SupervisorJob() + Dispatchers.Default
-
-    private lateinit var webSocketSession: DefaultClientWebSocketSession
-    private lateinit var zlibInflater: Inflater
+    private val job = SupervisorJob()
+    override val coroutineContext: CoroutineContext = job + Dispatchers.Default
 
     private val _events = MutableSharedFlow<Event>()
     override val events = _events.asSharedFlow()
@@ -70,17 +80,32 @@ class DiscordGatewayImpl(
     private val _state = MutableSharedFlow<DiscordGateway.State>(replay = 1)
     override val state = _state.asSharedFlow()
 
-    private var resumable: Boolean = false
-    private var sequenceNumber: Int = 0
-    private lateinit var sessionId: String
+    /** Runs connections one after another until [disconnect] or a fatal close code */
+    private var connectionLoop: Job? = null
+    private var heartbeatJob: Job? = null
+    private var webSocketSession: DefaultClientWebSocketSession? = null
+    private var zlibInflater = Inflater()
+
+    // What's needed to resume the session after the connection drops
+    private var sessionId: String? = null
+    private var resumeGatewayUrl: String? = null
+    private var sequenceNumber: Int? = null
+
+    @Volatile
+    private var heartbeatAcked = true
+
+    /** Set once a connection reaches READY or RESUMED, so the retry delay starts over */
+    @Volatile
+    private var reachedReady = false
 
     init {
         onEvent<ReadyEvent> {
+            accountManager.locale = it.data.userSettings.locale
+
             val newAuthToken = it.data.newAuthToken
                 ?: return@onEvent
 
             accountManager.currentAccountToken = newAuthToken
-            accountManager.locale = it.data.userSettings.locale
         }
 
         onEvent<UserSettingsUpdateEvent> {
@@ -93,122 +118,207 @@ class DiscordGatewayImpl(
     }
 
     override suspend fun connect() {
-        if (_state.replayCache.lastOrNull()?.active == true)
+        if (connectionLoop?.isActive == true)
             return
 
-        _state.emit(DiscordGateway.State.Started)
-
-        resumable = false // TODO: add session resuming
-        sequenceNumber = 0
-        sessionId = ""
-        zlibInflater = Inflater()
-
-        try {
-            webSocketSession = client.webSocketSession(BuildConfig.URL_GATEWAY)
-
-            sendIdentification()
-            _state.emit(DiscordGateway.State.Connected)
-            listenToSocket()
-
-            val reason = withTimeoutOrNull(2000L) {
-                webSocketSession.closeReason.await()
-            }
-
-            if (reason != null) {
-                val closeCode = CloseCode.fromValue(reason.code.toInt())
-                resumable = closeCode.canReconnect
-            }
-
-            _state.emit(DiscordGateway.State.Stopped)
-        } catch (t: Throwable) {
-            logger.error("Gateway", "Failed to connect to gateway", t)
-        }
+        connectionLoop = launch { runConnectionLoop() }
     }
 
     override suspend fun disconnect() {
-        if (_state.replayCache.lastOrNull()?.active == false)
-            return
-
         logger.debug("Gateway", "Disconnecting")
-        webSocketSession.close()
+        connectionLoop?.cancel()
+        connectionLoop = null
+        heartbeatJob?.cancel()
+        webSocketSession?.let { runCatching { it.close(CloseReason(CloseReason.Codes.NORMAL, "")) } }
+        webSocketSession = null
+        clearSession()
         _state.emit(DiscordGateway.State.Disconnected)
     }
 
-    private suspend fun listenToSocket() {
-        webSocketSession.incoming.receiveAsFlow().buffer(Channel.UNLIMITED).map { frame ->
-            val jsonString = when (frame) {
-                is Frame.Text -> frame.readText()
-                is Frame.Binary -> {
-                    val deflatedStream = ByteArrayOutputStream()
-                    InflaterOutputStream(deflatedStream, zlibInflater)
-                        .use { it.write(frame.data) }
-                    deflatedStream.use { String(it.toByteArray()) }
-                }
-                else -> null
-            }
-            jsonString?.let { str ->
-                logger.debug("Gateway", "Inbound: $str")
-                try {
-                    json.decodeFromString<IncomingPayload>(str)
-                } catch (e: Exception) {
-                    logger.error("Gateway", "Failed to decode payload", e)
-                    null
-                }
-            }
-        }.filterNotNull().collect { incomingPayload ->
-            val (opCode, data, seqNum, eventName) = incomingPayload
+    private suspend fun runConnectionLoop() {
+        var failedAttempts = 0
 
-            if (seqNum != null)
-                sequenceNumber = seqNum
+        while (currentCoroutineContext().isActive) {
+            if (accountManager.currentAccountToken == null) {
+                _state.emit(DiscordGateway.State.Stopped)
+                return
+            }
 
-            when (opCode) {
-                OpCode.Dispatch -> {
-                    try {
-                        json.decodeFromJsonElement(
-                            EventDeserializationStrategy(eventName!!),
-                            data!!,
-                        ).let { decodedEvent ->
-                            if (decodedEvent is ReadyEvent) {
-                                sessionId = decodedEvent.data.sessionId
-                            }
-                            _events.emit(decodedEvent)
-                        }
-                    } catch (e: Exception) {
-                        logger.error("Gateway", "Failed to decode event data", e)
-                    }
+            _state.emit(DiscordGateway.State.Started)
+            reachedReady = false
+
+            val closeCode = try {
+                runConnection()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                logger.error("Gateway", "Connection failed", t)
+                null
+            } finally {
+                heartbeatJob?.cancel()
+                webSocketSession = null
+            }
+
+            _state.emit(DiscordGateway.State.Disconnected)
+            logger.info("Gateway", "Connection closed with code $closeCode")
+
+            when (closeCode) {
+                in FATAL_CLOSE_CODES -> {
+                    // Bad token, bad intents and the like: retrying won't help
+                    clearSession()
+                    _state.emit(DiscordGateway.State.Stopped)
+                    return
                 }
-                OpCode.Heartbeat -> {}
-                OpCode.Reconnect -> {}
-                OpCode.Hello -> {
-                    launch {
-                        val interval =
-                            json.decodeFromJsonElement<Heartbeat>(data!!).heartbeatInterval
-                        runHeartbeat(interval, initial = true)
-                    }
+                in NEW_SESSION_CLOSE_CODES -> clearSession()
+            }
+
+            if (reachedReady) failedAttempts = 0 else failedAttempts++
+            delay(retryDelay(failedAttempts))
+        }
+    }
+
+    /** Connects and handles the connection until it closes; returns the close code, if any */
+    private suspend fun runConnection(): Int? {
+        val resumeUrl = resumeGatewayUrl?.takeIf { sessionId != null }
+        val url = if (resumeUrl != null) "$resumeUrl/?$GATEWAY_QUERY" else BuildConfig.URL_GATEWAY
+
+        zlibInflater = Inflater()
+        heartbeatAcked = true
+
+        val session = client.webSocketSession(url)
+        webSocketSession = session
+
+        try {
+            for (frame in session.incoming) {
+                val payload = decodeFrame(frame) ?: continue
+                handlePayload(session, payload)
+            }
+        } catch (e: ClosedReceiveChannelException) {
+            // Closed by the server or by us; the reason says which
+        }
+
+        val reason = withTimeoutOrNull(2000L) { session.closeReason.await() }
+        return reason?.code?.toInt()
+    }
+
+    private fun decodeFrame(frame: Frame): IncomingPayload? {
+        val jsonString = when (frame) {
+            is Frame.Text -> frame.readText()
+            is Frame.Binary -> {
+                val inflated = ByteArrayOutputStream()
+                InflaterOutputStream(inflated, zlibInflater).use { it.write(frame.data) }
+                inflated.toString(Charsets.UTF_8.name())
+            }
+            else -> return null
+        }
+
+        logger.debug("Gateway", "Inbound: $jsonString")
+        return try {
+            json.decodeFromString<IncomingPayload>(jsonString)
+        } catch (e: Exception) {
+            logger.error("Gateway", "Failed to decode payload", e)
+            null
+        }
+    }
+
+    private suspend fun handlePayload(
+        session: DefaultClientWebSocketSession,
+        payload: IncomingPayload,
+    ) {
+        val (opCode, data, seqNum, eventName) = payload
+
+        if (seqNum != null)
+            sequenceNumber = seqNum
+
+        when (opCode) {
+            OpCode.Dispatch -> handleDispatch(eventName, data)
+            OpCode.Heartbeat -> sendHeartbeat()
+            OpCode.Reconnect -> {
+                logger.info("Gateway", "Asked to reconnect")
+                // Any code other than 1000/1001 keeps the session resumable
+                session.close(CloseReason(RECONNECT_CLOSE_CODE, "Reconnect requested"))
+            }
+            OpCode.Hello -> {
+                val interval = json.decodeFromJsonElement<Heartbeat>(data!!).heartbeatInterval
+                startHeartbeat(session, interval)
+
+                if (sessionId != null && sequenceNumber != null) {
+                    sendResume()
+                } else {
+                    sendIdentification()
                 }
-                OpCode.InvalidSession -> {
-                    val canResume = json.decodeFromJsonElement<Boolean>(data!!)
-                    if (canResume) {
-                        sendResume()
-                    }
-                    logger.debug("Gateway", "Invalid Session, canResume: $canResume")
+            }
+            OpCode.InvalidSession -> {
+                val canResume = data?.let { json.decodeFromJsonElement<Boolean>(it) } ?: false
+                logger.info("Gateway", "Invalid session, canResume: $canResume")
+
+                // Discord asks for a random wait of 1-5 seconds before trying again
+                delay(Random.nextLong(1000L, 5000L))
+                if (canResume && sessionId != null && sequenceNumber != null) {
+                    sendResume()
+                } else {
+                    clearSession()
+                    sendIdentification()
                 }
-                OpCode.HeartbeatAck -> {
-                    logger.info("Gateway", "Heartbeat Acked!")
+            }
+            OpCode.HeartbeatAck -> heartbeatAcked = true
+            else -> {}
+        }
+    }
+
+    private suspend fun handleDispatch(eventName: EventName?, data: JsonElement?) {
+        when (eventName) {
+            null, EventName.Unknown -> return
+            EventName.Resumed -> {
+                logger.info("Gateway", "Session resumed")
+                reachedReady = true
+                _state.emit(DiscordGateway.State.Connected)
+                return
+            }
+            else -> {}
+        }
+
+        val event = try {
+            json.decodeFromJsonElement(EventDeserializationStrategy(eventName), data!!)
+        } catch (e: Exception) {
+            logger.error("Gateway", "Failed to decode event data for $eventName", e)
+            return
+        }
+
+        if (event is ReadyEvent) {
+            sessionId = event.data.sessionId
+            resumeGatewayUrl = event.data.resumeGatewayUrl
+            reachedReady = true
+            _state.emit(DiscordGateway.State.Connected)
+        }
+
+        _events.emit(event)
+    }
+
+    private fun startHeartbeat(session: DefaultClientWebSocketSession, interval: Long) {
+        heartbeatJob?.cancel()
+        heartbeatJob = launch {
+            delay((interval * Random.nextDouble()).toLong())
+            while (isActive) {
+                if (!heartbeatAcked) {
+                    // No ack since the last heartbeat: the connection is dead even if the socket isn't
+                    logger.info("Gateway", "Heartbeat not acknowledged, reconnecting")
+                    runCatching { session.close(CloseReason(RECONNECT_CLOSE_CODE, "Zombied connection")) }
+                    session.cancel()
+                    return@launch
                 }
-                else -> {}
+
+                heartbeatAcked = false
+                sendHeartbeat()
+                delay(interval)
             }
         }
     }
 
-    private tailrec suspend fun runHeartbeat(
-        interval: Long,
-        initial: Boolean = false
-    ) {
-        val delay = if (initial) (interval * Math.random()).toLong() else interval
-        delay(delay)
-        sendHeartbeat()
-        runHeartbeat(interval)
+    private fun clearSession() {
+        sessionId = null
+        resumeGatewayUrl = null
+        sequenceNumber = null
     }
 
     private suspend fun sendHeartbeat() {
@@ -219,10 +329,11 @@ class DiscordGatewayImpl(
     }
 
     private suspend fun sendIdentification() {
+        val token = accountManager.currentAccountToken ?: return
         sendPayload(
             opCode = OpCode.Identify,
             data = Identification(
-                token = accountManager.currentAccountToken!!,
+                token = token,
                 capabilities = arrayOf(
                     Capabilities.LAZY_USER_NOTES,
                     Capabilities.NO_AFFINE_USER_IDS,
@@ -249,9 +360,9 @@ class DiscordGatewayImpl(
         sendPayload(
             opCode = OpCode.Resume,
             data = Resume(
-                token = accountManager.currentAccountToken!!,
-                sessionId = sessionId,
-                sequenceNumber = sequenceNumber,
+                token = accountManager.currentAccountToken ?: return,
+                sessionId = sessionId ?: return,
+                sequenceNumber = sequenceNumber ?: return,
             ),
         )
     }
@@ -267,8 +378,9 @@ class DiscordGatewayImpl(
 
     private suspend inline fun <reified T> sendSerializedData(data: T) {
         val json = json.encodeToString(data)
+        val session = webSocketSession ?: return
         logger.debug("Gateway", "Outbound: $json")
-        webSocketSession.send(Frame.Text(json))
+        session.send(Frame.Text(json))
     }
 
     override suspend fun requestGuildMembers(guildId: Long) {
@@ -277,6 +389,33 @@ class DiscordGatewayImpl(
             data = RequestGuildMembers(
                 guildId = ApiSnowflake(guildId),
             ),
+        )
+    }
+
+    override suspend fun subscribeToMemberList(guildId: Long, channelId: Long, ranges: List<IntRange>) {
+        val subscription = buildJsonObject {
+            put("typing", true)
+            put("activities", true)
+            put("threads", true)
+            putJsonObject("channels") {
+                putJsonArray(channelId.toString()) {
+                    for (range in ranges) {
+                        addJsonArray {
+                            add(range.first)
+                            add(range.last)
+                        }
+                    }
+                }
+            }
+        }
+
+        sendPayload(
+            opCode = OpCode.GuildSubscriptionsBulk,
+            data = buildJsonObject {
+                putJsonObject("subscriptions") {
+                    put(guildId.toString(), subscription)
+                }
+            },
         )
     }
 
@@ -312,3 +451,18 @@ inline fun DiscordGateway.scheduleOnConnection(
             }
         }.launchIn(this)
 }
+
+private const val GATEWAY_QUERY = "encoding=json&v=9&compress=zlib-stream"
+
+/** Closing with this keeps the session resumable (1000 and 1001 would end it) */
+private const val RECONNECT_CLOSE_CODE: Short = 4000
+
+/** Authentication failed, invalid shard, sharding required, invalid API version, bad intents */
+private val FATAL_CLOSE_CODES = setOf(4004, 4010, 4011, 4012, 4013, 4014)
+
+/** Normal close, invalid sequence or session timed out: resuming won't work */
+private val NEW_SESSION_CLOSE_CODES = setOf(1000, 1001, 4007, 4009)
+
+/** 1s after a connection that reached READY, otherwise 1s, 2s, 4s ... up to 30s */
+private fun retryDelay(failedAttempts: Int): Long =
+    if (failedAttempts == 0) 1000L else (1000L shl (failedAttempts - 1).coerceAtMost(5)).coerceAtMost(30_000L)

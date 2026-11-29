@@ -7,7 +7,7 @@
     <string name="nav_open_mentions">View global mentions</string>
 
     <string name="login_landing_title">Welcome to OpenCord!</string>
-    <string name="login_landing_subtitle">Join over 0 people who use OpenCord as an alternative to the stock Discord app.</string>
+    <string name="login_landing_subtitle">A Material You client for Discord.</string>
     <string name="login_login_title">Welcome back!</string>
     <string name="login_login_subtitle">We\'re so excited to see you again!</string>
     <string name="login_action_login">Login</string>
@@ -22,6 +22,7 @@
     <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Please select a channel.</string>
     <string name="chat_input_hint">Message #%1$s</string>
+    <string name="chat_input_hint_dm">Message @%1$s</string>
     <string name="chat_loading_error">An error occurred while loading the chat.</string>
     <string name="chat_bot_label">BOT</string>
 

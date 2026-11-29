@@ -5,7 +5,6 @@
     <string name="nav_open_search">فتح بحث القناة</string>
     <string name="nav_open_mentions">عرض إشارات عامة</string>
     <string name="login_landing_title">مرحبا بك في OpenCord!</string>
-    <string name="login_landing_subtitle">انضم إلى أكثر من 0 من الأشخاص الذين يستخدمون OpenCord كبديل لتطبيق stock Discord.</string>
     <string name="login_login_title">مرحبا بعودتك!</string>
     <string name="login_login_subtitle">نحن متحمسون جدا لرؤيتك مرة أخرى!</string>
     <string name="login_action_login">تسجيل دخول</string>

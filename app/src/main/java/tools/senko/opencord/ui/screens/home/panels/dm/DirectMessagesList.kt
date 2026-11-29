@@ -1,0 +1,134 @@
+package tools.senko.opencord.ui.screens.home.panels.dm
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import tools.senko.opencord.domain.channel.DomainPrivateChannel
+import tools.senko.opencord.ui.components.OCImage
+import tools.senko.opencord.ui.components.OCSize
+import tools.senko.opencord.ui.viewmodel.DirectMessagesViewModel
+
+@Composable
+fun DirectMessagesList(
+    onChannelSelect: () -> Unit,
+    viewModel: DirectMessagesViewModel,
+    modifier: Modifier = Modifier,
+) {
+    CompositionLocalProvider(LocalAbsoluteTonalElevation provides 1.dp) {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                item(key = "header") {
+                    Text(
+                        text = "Direct Messages",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+
+                if (viewModel.channels.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = "No direct messages yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                items(viewModel.channels, key = { it.id }) { channel ->
+                    DirectMessageItem(
+                        channel = channel,
+                        selected = channel.id == viewModel.selectedChannelId,
+                        onClick = {
+                            viewModel.selectChannel(channel.id)
+                            onChannelSelect()
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectMessageItem(
+    channel: DomainPrivateChannel,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = if (selected) 5.dp else 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val avatarModifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+
+            if (channel.iconUrl != null) {
+                OCImage(
+                    url = channel.iconUrl,
+                    size = OCSize(100, 100),
+                    contentScale = ContentScale.Crop,
+                    modifier = avatarModifier,
+                )
+            } else {
+                Surface(
+                    modifier = avatarModifier,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = channel.name.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (channel.isGroup) {
+                    Text(
+                        text = "${channel.recipients.size + 1} members",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
