@@ -1,0 +1,19 @@
+package tools.senko.opencord.domain.activity
+
+import androidx.compose.runtime.Immutable
+import tools.senko.opencord.rest.models.activity.ApiActivitySecrets
+
+@Immutable
+data class DomainActivitySecrets(
+    val join: String?,
+    val spectate: String?,
+    val match: String?,
+)
+
+fun ApiActivitySecrets.toDomain(): DomainActivitySecrets {
+    return DomainActivitySecrets(
+        join = join,
+        spectate = spectate,
+        match = match,
+    )
+}

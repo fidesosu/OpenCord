@@ -1,0 +1,131 @@
+package tools.senko.opencord.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.Modifier
+import tools.senko.opencord.db.database.CacheDatabase
+import tools.senko.opencord.gateway.DiscordGateway
+import tools.senko.opencord.ui.navigation.AppDestination
+import tools.senko.opencord.ui.navigation.back
+import tools.senko.opencord.ui.screens.Settings
+import tools.senko.opencord.ui.screens.home.HomeScreen
+import tools.senko.opencord.ui.screens.mentions.MentionsScreen
+import tools.senko.opencord.ui.screens.pins.PinsScreen
+import tools.senko.opencord.ui.theme.OpenCordTheme
+import tools.senko.opencord.ui.util.SystemBarsControl
+import dev.olshevski.navigation.reimagined.AnimatedNavHost
+import dev.olshevski.navigation.reimagined.navigate
+import dev.olshevski.navigation.reimagined.rememberNavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.get
+
+class AppActivity : ComponentActivity() {
+    private val scope = MainScope()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        scope.launch(Dispatchers.IO) {
+            get<DiscordGateway>().connect()
+        }
+
+        scope.launch(Dispatchers.IO) {
+            get<CacheDatabase>().apply {
+                messages().clear()
+                embeds().clear()
+                reactions().clear()
+                attachments().clear()
+                users().deleteUnusedUsers()
+            }
+        }
+
+        setContent {
+            val nav = rememberNavController<AppDestination>(startDestination = AppDestination.Main)
+
+            BackHandler { nav.back(this@AppActivity) }
+
+            OpenCordTheme {
+                SystemBarsControl()
+
+                AnimatedNavHost(
+                    controller = nav,
+                    emptyBackstackPlaceholder = { nav.navigate(AppDestination.Main) },
+                    transitionSpec = { _, _, to ->
+                        if (to == AppDestination.Main) {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                initialOffset = { it },
+                            ) togetherWith fadeOut() + slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                targetOffset = { it / 3 },
+                            )
+                        } else {
+                            fadeIn() + slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                initialOffset = { it / 3 },
+                            ) togetherWith slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                targetOffset = { it },
+                            )
+                        }
+                    },
+                ) { dest ->
+                    when (dest) {
+                        AppDestination.Main -> HomeScreen(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onPinsClick = { nav.navigate(AppDestination.Pins(data = it)) },
+                            onSettingsClick = { nav.navigate(AppDestination.Settings) },
+                            onMentionsClick = { nav.navigate(AppDestination.Mentions) },
+                            onFriendsClick = { /* TODO */ },
+                            onSearchClick = { /* TODO */ },
+                        )
+
+                        AppDestination.Settings -> Settings(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onBackClick = { nav.back(this@AppActivity) },
+                        )
+
+                        AppDestination.Mentions -> MentionsScreen(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onBackClick = { nav.back(this@AppActivity) },
+                        )
+
+                        is AppDestination.Pins -> PinsScreen(
+                            data = dest.data,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onBackClick = { nav.back(this@AppActivity) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        scope.launch(Dispatchers.IO) {
+            get<DiscordGateway>().disconnect()
+        }
+
+        super.onDestroy()
+    }
+}

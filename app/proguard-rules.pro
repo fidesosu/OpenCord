@@ -43,8 +43,8 @@
 # If you have any, uncomment and replace classes with those containing named companion objects.
 -keepattributes InnerClasses # Needed for `getDeclaredClasses`.
 -if @kotlinx.serialization.Serializable class
-com.xinto.opencord.gateway.io.OpCode, # <-- List serializable classes with named companions.
-com.xinto.opencord.gateway.io.EventName
+tools.senko.opencord.gateway.io.OpCode, # <-- List serializable classes with named companions.
+tools.senko.opencord.gateway.io.EventName
 {
     static **$* *;
 }

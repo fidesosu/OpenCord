@@ -8,3 +8,5 @@
 /captures
 /local.properties
 *.log
+*.jks
+user.txt
