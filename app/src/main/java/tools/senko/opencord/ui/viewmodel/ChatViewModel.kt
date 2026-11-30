@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.domain.permissions.DomainPermission
 import tools.senko.opencord.domain.message.DomainMessageUnknown
 import tools.senko.opencord.util.Timestamp
 import kotlinx.coroutines.delay
@@ -39,7 +40,16 @@ class ChatViewModel(
     private val persistentDataManager: PersistentDataManager,
     private val unreadStore: UnreadStore,
     private val typingStore: TypingStore,
+    private val permissionStore: PermissionStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** False in channels where the user can read but not write */
+    var canSendMessages by mutableStateOf(true)
+        private set
+
+    private fun updatePermissions() {
+        canSendMessages = permissionStore.can(channelId, DomainPermission.SEND_MESSAGES)
+    }
+
     sealed interface State {
         object Unselected : State
         object Loading : State
@@ -361,6 +371,9 @@ class ChatViewModel(
 
         typingUsers = emptyList()
         typingStore.observeTyping(channelId).collectIn(viewModelScope) { typingUsers = it }
+
+        // Also re-checked when roles or overwrites change
+        permissionStore.version.collectIn(viewModelScope) { updatePermissions() }
 
         reactionStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
             event.fold(

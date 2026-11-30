@@ -17,20 +17,26 @@ Until then versions are 0.x.
 ### Accounts and settings
 - [ ] Multi-account: add accounts, switch between them, log out of one
 - [ ] Reworked profile/status sheet (status, custom status, account switcher)
-- [ ] Settings: appearance (theme, density), notifications, privacy basics
+- [x] Settings: appearance (light/dark/system, dynamic color, pure black)
+- [ ] Settings: message density, notifications, privacy basics
 
 ### Messages
 - [ ] Media viewer (zoom, swipe between images, video playback, save/share)
-- [ ] Upload attachments (pick, camera, paste), with progress
-- [ ] Mark as read / unread, unread and mention badges on guilds and DMs
-- [ ] Jump to replied message, jump to present
+- [x] Upload attachments (photo picker, files), with progress
+- [ ] Attachments from the camera and the clipboard
+- [x] Unread and mention badges on guilds and DMs; channels marked read while viewed
+- [ ] Manual mark as read / unread
+- [x] Jump to replied message, jump to present; older messages load on scroll
+- [x] Day separators and a "new messages" divider
 - [ ] Invite, sticker and forwarded-message rendering; polls; components (buttons)
 - [ ] Message search
-- [ ] Emoji picker and custom emoji in the input; mention autocomplete (@user, #channel, :emoji:)
-- [ ] Typing indicator
+- [x] Emoji picker for reactions (unicode)
+- [ ] Emoji picker in the input; custom emoji; mention autocomplete (@user, #channel, :emoji:)
+- [x] Typing indicator
 
 ### Guilds and channels
-- [ ] Permissions (hide what can't be seen or done)
+- [x] Permissions: hidden channels and categories, message actions, read-only channels
+- [ ] Permissions: remaining checks (reactions, attachments, mentions)
 - [ ] Threads and forum channels
 - [ ] Server folders, server and channel settings basics
 - [ ] Friends list, friend requests, user profiles
@@ -39,7 +45,10 @@ Until then versions are 0.x.
 - [ ] Push notifications (Discord sends them through FCM to the official app only, so this
       needs a gateway-based approach while the app runs, or a foreground service; to decide)
 - [ ] Voice channels (join, mute, deafen)
-- [ ] Performance pass on release builds (baseline profile, list item stability)
+- [ ] Performance pass on release builds (baseline profile, list item stability).
+      Done so far: chat items no longer read the whole list, batched reaction queries.
+      A custom baseline profile showed no measurable gain on the emulator (full AOT wasn't
+      faster either), so it's not set up yet; worth re-measuring on a real phone.
 
 ## Later
 
@@ -62,6 +71,11 @@ Built with these in mind now, so adding them later doesn't mean a rework:
   - run sandboxed (separate class loader, an API surface we version), with the plugin list in
     settings.
   Screens should therefore keep building their menus/lists from data (like the message menu's
-  item list), so a registry can add entries.
+  item list), so a registry can add entries. `MessageActionRegistry` (Koin) is the first:
+  the message menu is built from it and the built-in actions register there too.
+- **Themes, now:** `OpenCordTheme` takes an `OpenCordThemeSpec` (light/dark color schemes,
+  shapes, typography); the user's light/dark/dynamic/pure-black choice comes from
+  `AppearanceManager`. Screens use color-scheme tokens (`surfaceContainer*`) rather than
+  tonal elevation, so a theme fully controls them.
 - Keep everything Discord-specific (models, endpoints, client identity) out of UI code, so a
   plugin or theme never has to depend on internals that change with Discord updates.

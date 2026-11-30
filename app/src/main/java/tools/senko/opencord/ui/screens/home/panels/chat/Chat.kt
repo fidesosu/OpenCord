@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -106,7 +107,22 @@ fun Chat(
                                 .weight(1f),
                         )
 
-                        ChatInput(
+                        if (!viewModel.canSendMessages) {
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_no_send_permission),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        } else ChatInput(
                             modifier = Modifier.padding(
                                 start = 8.dp,
                                 end = 8.dp,
