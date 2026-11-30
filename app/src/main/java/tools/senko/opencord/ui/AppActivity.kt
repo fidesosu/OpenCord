@@ -1,5 +1,21 @@
 package tools.senko.opencord.ui
 
+import tools.senko.opencord.ui.navigation.LastScreen
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import tools.senko.opencord.notifications.AppVisibility
+import tools.senko.opencord.notifications.NotificationPrefs
+import tools.senko.opencord.notifications.NotificationService
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import org.koin.compose.koinInject
+import tools.senko.opencord.store.ChatNavigator
+import tools.senko.opencord.util.DiscordLink
+import tools.senko.opencord.util.DiscordLinks
+import tools.senko.opencord.ui.screens.invite.InviteDialog
 import tools.senko.opencord.ui.screens.media.MediaViewerScreen
 
 import tools.senko.opencord.ui.screens.media.LocalMediaViewer
@@ -66,7 +82,19 @@ class AppActivity : ComponentActivity() {
         }
 
         setContent {
-            val nav = rememberNavController<AppDestination>(startDestination = AppDestination.Main)
+            // Reopen on the last screen, unless a link or notification is opening a chat
+            val navigator: ChatNavigator = koinInject()
+            val nav = rememberNavController(
+                initialBackstack = if (navigator.pending.value != null) {
+                    listOf<AppDestination>(AppDestination.Main)
+                } else {
+                    LastScreen.restore(this@AppActivity)
+                },
+            )
+            LaunchedEffect(nav) {
+                snapshotFlow { nav.backstack.entries.lastOrNull()?.destination }
+                    .collect { it?.let { LastScreen.save(this@AppActivity, it) } }
+            }
 
             BackHandler { nav.back(this@AppActivity) }
 
