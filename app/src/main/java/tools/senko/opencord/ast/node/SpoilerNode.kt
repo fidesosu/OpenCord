@@ -6,14 +6,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 import tools.senko.simpleast.Node
 
+/** `||hidden||`: marked with a [SPOILER_TAG] annotation, hidden by MessageContent until tapped */
 class SpoilerNode<RC> : Node.Parent<RC>() {
     override fun render(builder: AnnotatedString.Builder, renderContext: RC): Unit = with(builder) {
-        withStyle(
-            SpanStyle(
-                background = Color.Black,
-            ),
-        ) {
-            super.render(builder, renderContext)
-        }
+        pushStringAnnotation(SPOILER_TAG, "")
+        super.render(builder, renderContext)
+        pop()
     }
 }
+
+const val SPOILER_TAG = "spoiler"

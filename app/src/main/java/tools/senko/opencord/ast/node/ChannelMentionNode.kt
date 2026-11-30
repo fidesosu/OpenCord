@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import tools.senko.opencord.ui.theme.Blurple
 import tools.senko.simpleast.Node
+import tools.senko.opencord.util.MentionNames
 
 class ChannelMentionNode<RC>(
     val channel: String?
@@ -18,7 +19,7 @@ class ChannelMentionNode<RC>(
                 fontWeight = FontWeight.SemiBold,
             ),
         ) {
-            append("#$channel")
+            append("#" + (channel?.toLongOrNull()?.let { MentionNames.channel(it) } ?: "unknown-channel"))
         }
     }
 }

@@ -7,6 +7,7 @@ import tools.senko.opencord.domain.embed.DomainEmbed
 import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.util.SimpleAstParser
 import tools.senko.opencord.util.Timestamp
+import tools.senko.opencord.util.MessageRenderContext
 import tools.senko.simpleast.render
 import kotlinx.collections.immutable.ImmutableList
 import kotlin.time.Instant
@@ -39,7 +40,7 @@ data class DomainMessageRegular(
         render(
             nodes = get<SimpleAstParser>()
                 .parse(content, null),
-            renderContext = null,
+            renderContext = MessageRenderContext(mentions.associate { it.id to it.displayName }),
         ).toAnnotatedString()
     }
     override val formattedTimestamp by lazy {

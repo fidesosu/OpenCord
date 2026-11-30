@@ -99,6 +99,7 @@ class ChannelStoreImpl(
                 valueTransform = { it.toDomain() },
             )
 
+            channels.forEach { MentionNames.putChannel(it.id, it.name) }
             replaceChannels.values.forEach { replaceEvents.emit(it) }
 
             cache.channels().replaceAllChannels(channels)
@@ -111,6 +112,7 @@ class ChannelStoreImpl(
                 ?: return@onEvent
 
             events.emit(ChannelEvent.Add(it.data.toDomain()))
+            MentionNames.putChannel(it.data.id.value, it.data.name)
             cache.channels().insertChannel(it.data.toEntity(guildId))
         }
 
@@ -119,6 +121,7 @@ class ChannelStoreImpl(
                 ?: return@onEvent
 
             events.emit(ChannelEvent.Update(it.data.toDomain()))
+            MentionNames.putChannel(it.data.id.value, it.data.name)
             cache.channels().insertChannel(it.data.toEntity(guildId))
         }
 

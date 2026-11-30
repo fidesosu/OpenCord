@@ -145,4 +145,6 @@ dependencies {
 
     ksp(libs.materii.partial.ksp)
     ksp(libs.androidx.room.compiler)
+
+    testImplementation(libs.junit)
 }

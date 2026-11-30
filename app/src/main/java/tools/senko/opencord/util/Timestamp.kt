@@ -61,4 +61,27 @@ object Timestamp : KoinComponent {
     }
 
     fun isSameDay(a: Instant, b: Instant): Boolean = localDate(a) == localDate(b)
+
+    /**
+     * A `<t:seconds:style>` timestamp from message text. Styles: t/T time, d/D date,
+     * f/F date and time (the default is f), R relative ("in 2 hours").
+     */
+    fun formatMarkdownTimestamp(epochSeconds: Long, style: Char?): String {
+        val millis = epochSeconds * 1000
+        val date = Date(millis)
+        val locale = context.resources.configuration.locales[0]
+        return when (style) {
+            't' -> timeOnlyFormat.format(date)
+            'T' -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM, locale).format(date)
+            'd' -> dateOnlyFormat.format(date)
+            'D' -> longDateFormat.format(date)
+            'F' -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.FULL, java.text.DateFormat.SHORT, locale).format(date)
+            'R' -> android.text.format.DateUtils.getRelativeTimeSpanString(
+                millis,
+                System.currentTimeMillis(),
+                android.text.format.DateUtils.MINUTE_IN_MILLIS,
+            ).toString()
+            else -> "${longDateFormat.format(date)} ${timeOnlyFormat.format(date)}"
+        }
+    }
 }

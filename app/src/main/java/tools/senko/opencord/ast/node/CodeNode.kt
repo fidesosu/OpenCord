@@ -16,7 +16,7 @@ class CodeNode<RC>(
 ) : Node<RC>() {
     override fun render(builder: AnnotatedString.Builder, renderContext: RC): Unit = with(builder) {
         // A block always starts on its own line and ends one
-        if (block && length > 0 && !toString().endsWith('\n')) append('\n')
+        if (block && length > 0 && lastChar() != '\n') append('\n')
         withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = CodeBackground)) {
             append(if (block) content.trimEnd('\n') else content)
         }

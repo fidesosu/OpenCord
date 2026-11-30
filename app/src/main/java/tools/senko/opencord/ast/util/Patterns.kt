@@ -19,4 +19,12 @@ val PATTERN_INLINE_CODE: Pattern = Pattern.compile("""^(``?)([\s\S]*?[^`])\1(?!`
 val PATTERN_MASKED_LINK: Pattern =
     Pattern.compile("""^\[((?:\[[^\]]*\]|[^\[\]]|\](?=[^\[]*\]))*)\]\(\s*<?(https?://[^\s>)]+?)>?\s*\)""")
 val PATTERN_URL: Pattern = Pattern.compile("""^<?(https?://[^\s<]+[^<.,:;"')\]\s])>?""")
+val PATTERN_ROLE_MENTION: Pattern = Pattern.compile("""^<@&(\d+)>""")
+val PATTERN_SLASH_COMMAND: Pattern = Pattern.compile("""^</([\w-]+(?: [\w-]+){0,2}):\d+>""")
+val PATTERN_TIMESTAMP: Pattern = Pattern.compile("""^<t:(-?\d{1,13})(?::([tTdDfFR]))?>""")
+val PATTERN_HEADING: Pattern = Pattern.compile("""^(#{1,3}) +([^\n]+?) *(?=\n|$)""")
+val PATTERN_SUBTEXT: Pattern = Pattern.compile("""^-# +([^\n]+?) *(?=\n|$)""")
+val PATTERN_QUOTE_BLOCK: Pattern = Pattern.compile("""^>>> ([\s\S]+)""")
+val PATTERN_QUOTE_LINE: Pattern = Pattern.compile("""^> ([^\n]*)(?=\n|$)""")
+val PATTERN_LIST_ITEM: Pattern = Pattern.compile("""^( *)([-*]|\d{1,9}\.) +([^\n]+)(?=\n|$)""")
 val PATTERN_CHANNEL_MENTION: Pattern = Pattern.compile("""^<#(\d+)>""")
