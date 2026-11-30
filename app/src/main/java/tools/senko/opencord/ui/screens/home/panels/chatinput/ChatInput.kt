@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.chatinput
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -159,9 +160,13 @@ private fun InputInnerTextField(
     hint: @Composable () -> Unit,
     innerTextField: @Composable () -> Unit,
 ) {
+    // Raised above the chat behind it: lighter than it in light themes, and in dark ones too
+    val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
     CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) {
         Surface(
             shape = MaterialTheme.shapes.large,
+            color = if (isLight) colors.surface else colors.surfaceContainerHighest,
         ) {
             Box(
                 modifier = Modifier

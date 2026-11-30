@@ -1,5 +1,16 @@
 package tools.senko.opencord.ui.screens
 
+import tools.senko.opencord.manager.ThemeMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import android.os.Build
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,18 +52,18 @@ fun Settings(
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { Text("Log out?") },
-            text = { Text("You'll need to log in again to use OpenCord.") },
+            title = { Text(stringResource(R.string.settings_log_out_title)) },
+            text = { Text(stringResource(R.string.settings_log_out_text)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirmLogout = false
                         viewModel.logout()
                     },
-                ) { Text("Log out") }
+                ) { Text(stringResource(R.string.settings_log_out)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -81,7 +92,7 @@ fun Settings(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "account") {
-                SettingsSection(title = "Account") {
+                SettingsSection(title = stringResource(R.string.settings_account)) {
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -113,7 +124,7 @@ fun Settings(
                     }
                     HorizontalDivider()
                     SettingsRow(
-                        title = if (viewModel.isLoggingOut) "Logging out\u2026" else "Log out",
+                        title = stringResource(if (viewModel.isLoggingOut) R.string.settings_logging_out else R.string.settings_log_out),
                         titleColor = MaterialTheme.colorScheme.error,
                         enabled = !viewModel.isLoggingOut,
                         onClick = { confirmLogout = true },
@@ -122,7 +133,59 @@ fun Settings(
             }
 
             item(key = "appearance") {
-                SettingsSection(title = "App icon") {
+                val appearance by viewModel.appearance.collectAsState()
+                SettingsSection(title = stringResource(R.string.settings_appearance)) {
+                    Text(
+                        text = stringResource(R.string.settings_theme),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                    ) {
+                        val modes = ThemeMode.entries
+                        modes.forEachIndexed { i, mode ->
+                            SegmentedButton(
+                                selected = appearance.themeMode == mode,
+                                onClick = { viewModel.updateAppearance { it.copy(themeMode = mode) } },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = modes.size),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when (mode) {
+                                            ThemeMode.System -> R.string.settings_theme_system
+                                            ThemeMode.Light -> R.string.settings_theme_light
+                                            ThemeMode.Dark -> R.string.settings_theme_dark
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        HorizontalDivider()
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.settings_dynamic_color),
+                            subtitle = stringResource(R.string.settings_dynamic_color_desc),
+                            checked = appearance.dynamicColor,
+                            onCheckedChange = { checked -> viewModel.updateAppearance { it.copy(dynamicColor = checked) } },
+                        )
+                    }
+                    HorizontalDivider()
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_pure_black),
+                        subtitle = stringResource(R.string.settings_pure_black_desc),
+                        checked = appearance.pureBlack,
+                        enabled = appearance.themeMode != ThemeMode.Light,
+                        onCheckedChange = { checked -> viewModel.updateAppearance { it.copy(pureBlack = checked) } },
+                    )
+                }
+            }
+
+            item(key = "app_icon") {
+                SettingsSection(title = stringResource(R.string.settings_app_icon)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -138,7 +201,7 @@ fun Settings(
                         }
                     }
                     Text(
-                        text = "Some launchers take a moment to show the new icon, and may remove it from the home screen.",
+                        text = stringResource(R.string.settings_app_icon_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -147,14 +210,18 @@ fun Settings(
             }
 
             item(key = "about") {
-                SettingsSection(title = "About") {
+                SettingsSection(title = stringResource(R.string.settings_about)) {
                     SettingsRow(
                         title = "OpenCord ${BuildConfig.VERSION_NAME}",
-                        subtitle = "Talks to Discord as Android ${BuildConfig.DISCORD_VERSION_NAME} (${BuildConfig.DISCORD_VERSION_CODE})",
+                        subtitle = stringResource(
+                            R.string.settings_discord_version,
+                            BuildConfig.DISCORD_VERSION_NAME,
+                            BuildConfig.DISCORD_VERSION_CODE.toString(),
+                        ),
                     )
                     HorizontalDivider()
                     SettingsRow(
-                        title = "Source code",
+                        title = stringResource(R.string.settings_source_code),
                         subtitle = SOURCE_URL.removePrefix("https://"),
                         onClick = {
                             context.startActivity(
@@ -253,5 +320,42 @@ private fun SettingsRow(
         }
     } else {
         content()
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .alpha(if (enabled) 1f else 0.38f),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // The row handles clicks, so the switch is just the visual
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

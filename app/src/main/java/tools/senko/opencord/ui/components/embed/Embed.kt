@@ -35,7 +35,7 @@ fun Embed(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 1.dp,
     ) {
         val surfaceColor = MaterialTheme.colorScheme.surface

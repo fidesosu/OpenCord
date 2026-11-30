@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.manager.AppearanceSettings
+import tools.senko.opencord.manager.AppearanceManager
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +38,14 @@ class SettingsViewModel(
     private val activityManager: ActivityManager,
     private val logger: Logger,
     private val appIconManager: AppIconManager,
+    private val appearanceManager: AppearanceManager,
     currentUserStore: CurrentUserStore,
 ) : ViewModel() {
+    val appearance = appearanceManager.settings
+
+    fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings) =
+        appearanceManager.update(transform)
+
     var appIcon by mutableStateOf(appIconManager.current)
         private set
 

@@ -73,7 +73,7 @@ fun Chat(
     ) { paddingValues ->
         Surface(
             modifier = Modifier.fillMaxSize(),
-            tonalElevation = 2.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             when (viewModel.state) {
                 is ChatViewModel.State.Unselected -> {

@@ -1,5 +1,7 @@
 package tools.senko.opencord.di
 
+import tools.senko.opencord.manager.AppearanceManagerImpl
+import tools.senko.opencord.manager.AppearanceManager
 import android.content.Context
 import tools.senko.opencord.db.database.AccountDatabase
 import tools.senko.opencord.manager.*
@@ -29,6 +31,9 @@ val managerModule = module {
 
     single { provideAccountManager(androidContext(), get()) }
     single { providePersistentDataManager(androidContext()) }
+    single<AppearanceManager> {
+        AppearanceManagerImpl(androidContext().getSharedPreferences("appearance", Context.MODE_PRIVATE))
+    }
     single<ActivityManager> { ActivityManagerImpl(androidContext()) }
     single<AppIconManager> { AppIconManagerImpl(androidContext()) }
     singleOf(::AccountSwitcherImpl) bind AccountSwitcher::class
