@@ -75,7 +75,7 @@ class UnreadStoreImpl(
 
     init {
         gateway.onEvent<ReadyEvent> { event ->
-            val states = event.data.readState.entries.map {
+            val states = event.data.readState.entries.filter { it.readStateType == 0 }.map {
                 EntityUnreadState(
                     channelId = it.channelId,
                     mentionCount = it.mentionCount,
@@ -90,6 +90,7 @@ class UnreadStoreImpl(
 
         gateway.onEvent<MessageCreateEvent> { event ->
             val meMentioned = when {
+                event.data.author.id.value == currentUserId -> false
                 event.data.mentionEveryone -> true
                 event.data.mentions.any { it.id.value == currentUserId } -> true
                 else -> false

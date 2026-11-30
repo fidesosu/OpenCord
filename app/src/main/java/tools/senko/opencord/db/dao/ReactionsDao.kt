@@ -15,6 +15,10 @@ interface ReactionsDao {
     )
     fun insertReactions(reactions: List<EntityReaction>)
 
+    /** Adds an empty row for a reaction that isn't cached yet, so [updateReaction] has one to change */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIfMissing(reaction: EntityReaction)
+
     // --------------- Updates ---------------
     @Query(
         "UPDATE reactions SET " +
@@ -22,7 +26,7 @@ interface ReactionsDao {
                 "me_reacted = coalesce(:meReacted, me_reacted), " +
                 "reaction_created = CASE " +
                 "  WHEN (count + :countDiff <= 0) THEN NULL " +
-                "  WHEN (reaction_created == NULL) THEN :updateTime " +
+                "  WHEN (reaction_created IS NULL) THEN :updateTime " +
                 "  ELSE reaction_created " +
                 "END " +
                 "WHERE message_id = :messageId " +
@@ -31,8 +35,8 @@ interface ReactionsDao {
     )
     fun updateReaction(
         messageId: Long,
-        emojiId: Long?,
-        emojiName: String?,
+        emojiId: Long,
+        emojiName: String,
         meReacted: Boolean?,
         countDiff: Int,
         updateTime: Long? = System.currentTimeMillis(),

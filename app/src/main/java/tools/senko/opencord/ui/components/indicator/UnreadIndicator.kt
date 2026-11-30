@@ -7,7 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -22,7 +22,7 @@ fun UnreadIndicator(
                     bottomEnd = 12.dp,
                 ),
             )
-            .background(Color.White)
+            .background(MaterialTheme.colorScheme.onSurface)
             .width(4.dp),
     )
 }

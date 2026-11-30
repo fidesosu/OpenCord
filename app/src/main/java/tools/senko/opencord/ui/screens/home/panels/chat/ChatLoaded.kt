@@ -95,7 +95,7 @@ fun ChatLoaded(
         ) { item ->
             when (val message = item.message) {
                 is DomainMessageRegular -> {
-                    val messageReactions by remember {
+                    val messageReactions by remember(item) {
                         derivedStateOf {
                             item.reactions.values
                                 .sortedBy { it.reactionOrder }

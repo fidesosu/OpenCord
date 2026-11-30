@@ -1,6 +1,8 @@
 package tools.senko.opencord.store
 
 import tools.senko.opencord.db.database.CacheDatabase
+import tools.senko.opencord.db.entity.reactions.EntityReaction
+import com.github.materiiapps.partial.getOrElse
 import tools.senko.opencord.db.entity.reactions.toEntity
 import tools.senko.opencord.domain.emoji.DomainEmoji
 import tools.senko.opencord.domain.emoji.toDomain
@@ -79,11 +81,13 @@ class ReactionStoreImpl(
 
         gateway.onEvent<MessageReactionAddEvent> { event ->
             val messageId = event.data.messageId.value
-            val emojiId = event.data.emoji.id?.value
-            val emojiName = event.data.emoji.name
+            // The cache stores a missing id as 0 and a missing name as ""
+            val emojiId = event.data.emoji.id?.value ?: 0
+            val emojiName = event.data.emoji.name ?: ""
 
             val currentUserId = currentUserStore.getCurrentUser()?.id
-            val meReacted = event.data.userId.value == currentUserId
+            // null keeps the stored value, so someone else reacting doesn't clear ours
+            val meReacted = if (event.data.userId.value == currentUserId) true else null
 
             _events.emit(
                 ReactionEvent.Update(
@@ -97,13 +101,23 @@ class ReactionStoreImpl(
                 ),
             )
 
+            cache.reactions().insertIfMissing(
+                EntityReaction(
+                    messageId = messageId,
+                    messageGuildId = event.data.guildId?.value,
+                    emojiName = emojiName,
+                    emojiId = emojiId,
+                    animated = event.data.emoji.animated.getOrElse { false },
+                )
+            )
             cache.reactions().updateReaction(messageId, emojiId, emojiName, meReacted, countDiff = 1)
         }
 
         gateway.onEvent<MessageReactionRemoveEvent> { event ->
             val messageId = event.data.messageId.value
-            val emojiId = event.data.emoji.id?.value
-            val emojiName = event.data.emoji.name
+            // The cache stores a missing id as 0 and a missing name as ""
+            val emojiId = event.data.emoji.id?.value ?: 0
+            val emojiName = event.data.emoji.name ?: ""
 
             val currentUserId = currentUserStore.getCurrentUser()?.id
             val meReacted = if (event.data.userId.value == currentUserId) false else null

@@ -55,12 +55,16 @@ data class ReadStateEntry(
     @SerialName("id")
     val channelId: Long,
 
+    /** 0 = channel; other types (guild events, notification center) reuse [channelId] for other ids */
+    @SerialName("read_state_type")
+    val readStateType: Int = 0,
+
     @SerialName("mention_count")
-    val mentionCount: Int,
+    val mentionCount: Int = 0,
 
     @SerialName("last_pin_timestamp")
-    val lastPinTimestamp: Instant,
+    val lastPinTimestamp: Instant? = null,
 
     @SerialName("last_message_id")
-    val lastMessageId: Long,
+    val lastMessageId: Long = 0,
 )

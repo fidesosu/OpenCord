@@ -90,12 +90,12 @@ fun ChannelsListLoaded(
                             .fillParentMaxWidth()
                             .background(
                                 brush = Brush.verticalGradient(
+                                    // A scrim over the banner image, not a theme color
                                     colors = listOf(
-                                        Color.DarkGray,
+                                        Color.Black.copy(alpha = 0.55f),
                                         Color.Transparent,
                                     ),
                                 ),
-                                alpha = 0.8f,
                             ),
                     )
                 }
@@ -125,16 +125,22 @@ fun ChannelsListLoaded(
                             tint = Color.Unspecified,
                         )
                     }
+                    // Over a banner the name sits on a dark scrim, so it's always light there
                     Text(
                         text = guildName,
                         fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            shadow = Shadow(
-                                color = Color.Black,
-                                offset = Offset(0f, 5f),
-                                blurRadius = 3f,
-                            ),
-                        ),
+                        color = if (bannerUrl != null) Color.White else Color.Unspecified,
+                        style = if (bannerUrl != null) {
+                            MaterialTheme.typography.titleLarge.copy(
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.6f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 6f,
+                                ),
+                            )
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
                     )
                 }
             }

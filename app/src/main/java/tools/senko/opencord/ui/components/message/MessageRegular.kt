@@ -34,14 +34,13 @@ fun MessageRegular(
     val backgroundColor = MaterialTheme.colorScheme.secondaryContainer
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .combinedClickable(
                 enabled = onClick != null || onLongClick != null,
-                onClick = {},
+                onClick = { onClick?.invoke() },
                 onLongClick = onLongClick,
             )
-            .then(modifier)
             .drawBehind {
                 drawRect(if (mentioned) backgroundColor else Color.Unspecified)
             },
@@ -51,9 +50,9 @@ fun MessageRegular(
                 .wrapContentHeight()
                 .padding(
                     start = 8.dp,
-                    top = if (!topMerged) 8.dp else 1.5.dp,
+                    top = if (!topMerged) 8.dp else 2.dp,
                     end = 8.dp,
-                    bottom = if (!bottomMerged) 8.dp else 1.5.dp,
+                    bottom = if (!bottomMerged) 8.dp else 2.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -123,7 +122,8 @@ fun MessageRegular(
                     if (reactions != null) {
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             reactions()
                         }

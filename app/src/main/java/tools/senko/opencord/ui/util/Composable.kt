@@ -3,18 +3,18 @@
 package tools.senko.opencord.ui.util
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+
+// Slot helpers: return a composable slot only when there's something to show.
+// These deliberately don't `remember` anything: the slot must always render the current
+// receiver and block, and an unkeyed remember kept showing the first value it saw
+// (e.g. a message's old content after it was edited).
 
 @Composable
 inline fun Boolean.ifComposable(
     crossinline block: @Composable () -> Unit,
 ): (@Composable () -> Unit)? {
     return if (this) {
-        remember {
-            @Composable { block() }
-        }
+        { block() }
     } else {
         null
     }
@@ -24,43 +24,24 @@ inline fun Boolean.ifComposable(
 inline fun <T> T?.ifNotNullComposable(
     crossinline block: @Composable (T) -> Unit,
 ): (@Composable () -> Unit)? {
-    val isNotNull by remember { derivedStateOf { this != null } }
-
-    return if (isNotNull) {
-        remember(this) {
-            @Composable { block(this!!) }
-        }
-    } else {
-        null
-    }
+    val value = this ?: return null
+    return { block(value) }
 }
 
 @Composable
 inline fun <L : Collection<I>, I> L.ifNotEmptyComposable(
     crossinline block: @Composable (L) -> Unit,
 ): (@Composable () -> Unit)? {
-    val isNotEmpty by remember { derivedStateOf { isNotEmpty() } }
-
-    return if (isNotEmpty) {
-        remember(this) {
-            @Composable { block(this) }
-        }
-    } else {
-        null
-    }
+    if (isEmpty()) return null
+    val value = this
+    return { block(value) }
 }
 
 @Composable
 inline fun <T : CharSequence> T.ifNotEmptyComposable(
     crossinline block: @Composable (T) -> Unit,
 ): (@Composable () -> Unit)? {
-    val isNotEmpty by remember { derivedStateOf { isNotEmpty() } }
-
-    return if (isNotEmpty) {
-        remember(this) {
-            @Composable { block(this) }
-        }
-    } else {
-        null
-    }
+    if (isEmpty()) return null
+    val value = this
+    return { block(value) }
 }

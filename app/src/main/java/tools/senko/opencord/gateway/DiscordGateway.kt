@@ -212,7 +212,8 @@ class DiscordGatewayImpl(
             else -> return null
         }
 
-        logger.debug("Gateway", "Inbound: $jsonString")
+        // Avoid copying every payload (READY is several MB) into a log string in release builds
+        if (BuildConfig.DEBUG) logger.debug("Gateway", "Inbound: $jsonString")
         return try {
             json.decodeFromString<IncomingPayload>(jsonString)
         } catch (e: Exception) {
@@ -434,11 +435,9 @@ inline fun <reified E : Event> DiscordGateway.onEvent(
     events.buffer(Channel.UNLIMITED)
         .filterIsInstance<E>()
         .filter(filterPredicate)
-        .onEach {
-            launch {
-                block(it)
-            }
-        }.launchIn(this)
+        // Sequential per subscriber, so an UPDATE is never applied before its CREATE
+        .onEach { block(it) }
+        .launchIn(this)
 }
 
 inline fun DiscordGateway.scheduleOnConnection(
