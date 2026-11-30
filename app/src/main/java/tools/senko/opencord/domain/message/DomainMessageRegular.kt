@@ -1,5 +1,6 @@
 package tools.senko.opencord.domain.message
 
+import tools.senko.opencord.rest.models.message.ApiMessageExtras
 import androidx.compose.runtime.Immutable
 import com.github.materiiapps.partial.Partialize
 import tools.senko.opencord.domain.attachment.DomainAttachment
@@ -47,6 +48,20 @@ data class DomainMessageRegular(
         Timestamp.getFormattedTimestamp(timestamp)
     }
     override val isDeletable get() = true
+
+    val forward: DomainForward? by lazy { extras?.forward }
+    val stickers: List<DomainSticker> by lazy { extras?.domainStickers.orEmpty() }
+    val poll: DomainPoll? by lazy { extras?.domainPoll }
+
+    /** Rendered like the message's own text, for a forward */
+    val forwardRendered by lazy {
+        forward?.let {
+            render(
+                nodes = get<SimpleAstParser>().parse(it.content, null),
+                renderContext = MessageRenderContext(emptyMap()),
+            ).toAnnotatedString()
+        }
+    }
 
     val isEdited: Boolean
         get() = editedTimestamp != null

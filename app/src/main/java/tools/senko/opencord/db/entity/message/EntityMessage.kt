@@ -1,5 +1,6 @@
 package tools.senko.opencord.db.entity.message
 
+import tools.senko.opencord.rest.models.message.extras
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index

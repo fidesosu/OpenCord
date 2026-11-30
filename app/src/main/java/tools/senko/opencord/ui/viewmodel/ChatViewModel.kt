@@ -1,7 +1,12 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.rest.models.message.ApiPollAnswerCount
+import tools.senko.opencord.rest.models.message.ApiPollResults
 import tools.senko.opencord.domain.permissions.DomainPermission
 import tools.senko.opencord.domain.message.DomainMessageUnknown
+import tools.senko.opencord.domain.channel.DomainChannel
+import tools.senko.opencord.domain.channel.DomainForumChannel
+import tools.senko.opencord.domain.channel.DomainThreadChannel
 import tools.senko.opencord.util.Timestamp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -560,6 +565,47 @@ class ChatViewModel(
         ackJob = viewModelScope.launch {
             delay(ACK_DELAY_MS)
             unreadStore.ack(channelId, newest)
+        }
+    }
+
+    /** Votes for an answer (or takes the vote back), showing it right away */
+    fun votePoll(messageId: Long, answerId: Int) {
+        val index = getMessageItemIndex(messageId) ?: return
+        val item = sortedMessages.getOrNull(index) ?: return
+        val message = item.message as? DomainMessageRegular ?: return
+        val extras = message.extras ?: return
+        val poll = extras.poll ?: return
+        val counts = poll.results?.counts.orEmpty().associateBy { it.id }
+        val mine = counts.values.filter { it.meVoted }.map { it.id }.toSet()
+
+        val newVotes = when {
+            answerId in mine -> mine - answerId
+            poll.allowMultiselect -> mine + answerId
+            else -> setOf(answerId)
+        }
+        val newCounts = poll.answers.map { answer ->
+            val old = counts[answer.answerId]
+            val had = answer.answerId in mine
+            val has = answer.answerId in newVotes
+            ApiPollAnswerCount(
+                id = answer.answerId,
+                count = (old?.count ?: 0) + (if (has && !had) 1 else 0) - (if (had && !has) 1 else 0),
+                meVoted = has,
+            )
+        }
+        val results = (poll.results ?: ApiPollResults()).copy(counts = newCounts)
+        item.message = message.copy(extras = extras.copy(poll = poll.copy(results = results)))
+
+        val channelId = channelId
+        viewModelScope.launch {
+            try {
+                api.votePoll(channelId, messageId, newVotes.toList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                item.message = message
+                toasts.showToast(R.string.poll_vote_failed)
+            }
         }
     }
 

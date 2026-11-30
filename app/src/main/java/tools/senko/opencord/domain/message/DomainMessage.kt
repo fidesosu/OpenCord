@@ -1,5 +1,7 @@
 package tools.senko.opencord.domain.message
 
+import tools.senko.opencord.rest.models.message.ApiMessageExtras
+import tools.senko.opencord.rest.models.message.extras
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import com.github.materiiapps.partial.*
@@ -227,4 +229,18 @@ fun EntityMessage.toDomain(
             author = author,
         )
     }
+}
+
+/** An update carries the optional parts only when they changed (polls getting their results) */
+private fun ApiMessagePartial.partialExtras(): Partial<ApiMessageExtras?> {
+    val present = listOf(messageReference, messageSnapshots, stickerItems, poll).any { it is Partial.Value }
+    if (!present) return missing()
+    return partial(
+        ApiMessageExtras(
+            reference = messageReference.getOrNull(),
+            snapshots = messageSnapshots.getOrNull().orEmpty(),
+            stickers = stickerItems.getOrNull().orEmpty(),
+            poll = poll.getOrNull(),
+        ).takeUnless { it.isEmpty },
+    )
 }
