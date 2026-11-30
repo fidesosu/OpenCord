@@ -171,6 +171,25 @@ fun Settings(
                 }
             }
 
+            item(key = "notifications") {
+                val notifications by viewModel.notifications.collectAsState()
+                SettingsSection(title = stringResource(R.string.settings_notifications)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_notifications_enabled),
+                        subtitle = stringResource(R.string.settings_notifications_enabled_desc),
+                        checked = notifications.enabled,
+                        onCheckedChange = viewModel::setNotificationsEnabled,
+                    )
+                    HorizontalDivider()
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_notifications_background),
+                        subtitle = stringResource(R.string.settings_notifications_background_desc),
+                        checked = notifications.background,
+                        onCheckedChange = viewModel::setBackgroundConnection,
+                    )
+                }
+            }
+
             item(key = "appearance") {
                 val appearance by viewModel.appearance.collectAsState()
                 SettingsSection(title = stringResource(R.string.settings_appearance)) {

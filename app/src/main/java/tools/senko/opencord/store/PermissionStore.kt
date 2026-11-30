@@ -41,6 +41,12 @@ interface PermissionStore {
     /** The current user's permission bits in a guild channel, or null when unknown (or a DM) */
     fun channelPermissions(channelId: Long): Long?
 
+    /** The current user's roles in a guild */
+    fun myRoles(guildId: Long): Set<Long>
+
+    /** Learns a channel (a thread) that didn't come from the gateway */
+    fun putChannel(channel: ApiChannel)
+
     /** The guild a channel belongs to, when known */
     fun guildOf(channelId: Long): Long?
 
@@ -90,6 +96,13 @@ class PermissionStoreImpl(
     private inline fun change(block: () -> Unit) {
         synchronized(lock) { block() }
         _version.update { it + 1 }
+    }
+
+    override fun myRoles(guildId: Long): Set<Long> = synchronized(lock) { guilds[guildId]?.myRoles.orEmpty() }
+
+    override fun putChannel(channel: ApiChannel) {
+        val guildId = channel.guildId?.value ?: return
+        change { guilds[guildId]?.let { putChannel(guildId, it, channel) } }
     }
 
     override fun guildOf(channelId: Long): Long? = synchronized(lock) { channelGuild[channelId] }

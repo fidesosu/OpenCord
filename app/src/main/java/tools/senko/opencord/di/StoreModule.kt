@@ -1,5 +1,6 @@
 package tools.senko.opencord.di
 
+import org.koin.android.ext.koin.androidContext
 import tools.senko.opencord.store.*
 import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.singleOf

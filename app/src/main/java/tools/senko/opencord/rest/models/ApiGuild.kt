@@ -17,6 +17,10 @@ data class ApiGuild(
     @SerialName("banner")
     val banner: String? = null,
 
+    /** 0: all messages notify by default, 1: only mentions */
+    @SerialName("default_message_notifications")
+    val defaultMessageNotifications: Int? = null,
+
     @SerialName("premium_tier")
     val premiumTier: Int,
 

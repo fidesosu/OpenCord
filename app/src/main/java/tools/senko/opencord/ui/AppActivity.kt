@@ -44,6 +44,12 @@ class AppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        liveInstances++
+        AppVisibility.activityAlive = true
+
+        val notificationPrefs: NotificationPrefs = get()
+        NotificationService.sync(this, notificationPrefs.settings.value.background)
+        askForNotificationPermission(notificationPrefs)
 
         scope.launch(Dispatchers.IO) {
             get<DiscordGateway>().connect()
@@ -168,11 +174,42 @@ class AppActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.inForeground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.inForeground = false
+        super.onStop()
+    }
+
+    private val notificationPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) {}
+
+    /** Once, on Android 13+: notifications need the user's permission */
+    private fun askForNotificationPermission(prefs: NotificationPrefs) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        if (!prefs.settings.value.enabled) return
+        val asked = getSharedPreferences("notifications", MODE_PRIVATE)
+        if (asked.getBoolean("permission_asked", false)) return
+        asked.edit().putBoolean("permission_asked", true).apply()
+        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onDestroy() {
-        // Rotating or resizing recreates the activity; the connection should survive that
-        if (!isChangingConfigurations) {
-            scope.launch(Dispatchers.IO) {
-                get<DiscordGateway>().disconnect()
+        liveInstances--
+
+        // Rotating or resizing recreates the activity, and switching accounts starts a new one
+        // before this one goes; the connection belongs to the remaining one in both cases
+        if (!isChangingConfigurations && liveInstances == 0) {
+            AppVisibility.activityAlive = false
+            // In the background the service keeps the connection, for notifications
+            if (!NotificationService.running) {
+                scope.launch(Dispatchers.IO) {
+                    get<DiscordGateway>().disconnect()
+                }
             }
         }
 
