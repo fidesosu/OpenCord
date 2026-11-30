@@ -1,5 +1,12 @@
 package tools.senko.opencord.ui.screens.home.panels.chatinput
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.layout.Column
@@ -42,40 +49,53 @@ fun ChatInput(
     val isEmpty by remember { derivedStateOf { viewModel.pendingContent.isEmpty() } }
     val sendEnabled by remember { derivedStateOf { !isEmpty && viewModel.sendEnabled } }
 
+    // Replying or editing means typing next, so focus the input and bring up the keyboard
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val mode = viewModel.mode
+    LaunchedEffect(mode) {
+        if (mode !is ComposerMode.Normal) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         ComposerModeBanner(
-            mode = viewModel.mode,
+            mode = mode,
             onCancel = viewModel::cancelMode,
             onToggleMention = viewModel::toggleReplyMention,
         )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OCBasicTextField(
-            modifier = Modifier.weight(1f),
-            value = viewModel.pendingContent,
-            onValueChange = viewModel::setPendingMessage,
-            maxLines = 7,
-            decorationBox = { innerTextField ->
-                InputInnerTextField(
-                    isEmpty = isEmpty,
-                    hint = hint,
-                    innerTextField = innerTextField,
-                )
-            },
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OCBasicTextField(
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester),
+                value = viewModel.pendingContent,
+                onValueChange = viewModel::setPendingMessage,
+                maxLines = 7,
+                decorationBox = { innerTextField ->
+                    InputInnerTextField(
+                        isEmpty = isEmpty,
+                        hint = hint,
+                        innerTextField = innerTextField,
+                    )
+                },
+            )
 
-        AnimatedSendButton(
-            visible = sendEnabled,
-            enabled = viewModel.sendEnabled,
-            onClick = viewModel::sendMessage,
-        )
-    }
+            AnimatedSendButton(
+                visible = sendEnabled,
+                enabled = viewModel.sendEnabled,
+                onClick = viewModel::sendMessage,
+            )
+        }
     }
 }
 
@@ -100,8 +120,8 @@ private fun ComposerModeBanner(
             ) {
                 Text(
                     text = when (mode) {
-                        is ComposerMode.Reply -> "Replying to ${mode.message.author.displayName}"
-                        is ComposerMode.Edit -> "Editing message"
+                        is ComposerMode.Reply -> stringResource(R.string.composer_replying_to, mode.message.author.displayName)
+                        is ComposerMode.Edit -> stringResource(R.string.composer_editing)
                         ComposerMode.Normal -> ""
                     },
                     style = MaterialTheme.typography.labelLarge,
@@ -110,14 +130,22 @@ private fun ComposerModeBanner(
                     modifier = Modifier.weight(1f),
                 )
                 if (mode is ComposerMode.Reply) {
-                    TextButton(onClick = onToggleMention) {
-                        Text(if (mode.mention) "@ ON" else "@ OFF")
+                    val toggleLabel = stringResource(R.string.composer_mention_toggle)
+                    TextButton(
+                        onClick = onToggleMention,
+                        modifier = Modifier.semantics { contentDescription = toggleLabel },
+                    ) {
+                        Text(
+                            text = stringResource(if (mode.mention) R.string.composer_mention_on else R.string.composer_mention_off),
+                            color = if (mode.mention) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 IconButton(onClick = onCancel) {
                     Icon(
                         painter = painterResource(R.drawable.ic_cancel),
-                        contentDescription = "Cancel",
+                        contentDescription = stringResource(R.string.action_cancel),
                     )
                 }
             }
@@ -170,7 +198,7 @@ private fun AnimatedSendButton(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Send,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.composer_send),
             )
         }
     }

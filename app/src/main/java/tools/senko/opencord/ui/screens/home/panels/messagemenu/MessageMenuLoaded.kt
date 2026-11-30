@@ -2,153 +2,159 @@ package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tools.senko.opencord.R
+import tools.senko.opencord.domain.emoji.DomainEmoji
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
 import tools.senko.opencord.domain.emoji.DomainUnknownEmoji
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.MessageMenuViewModel
-import tools.senko.opencord.util.Quad
 
 @Composable
 fun MessageMenuLoaded(
     viewModel: MessageMenuViewModel,
+    onAddReaction: () -> Unit,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier
-            .padding(horizontal = 20.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 14.dp),
-        ) {
-            MessageMenuPreviewMessage(
-                message = viewModel.message!!,
-            )
-        }
+    val target = viewModel.target ?: return
 
-        Divider(
-            thickness = 1.dp,
+    Column(
+        modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        MessageMenuPreviewMessage(
+            message = target.message,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
         )
 
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-        ) {
-            for (emoji in viewModel.frequentReactions) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier
-                        .size(42.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable { viewModel.onReact(emoji) },
-                    ) {
-                        when (emoji) {
-                            is DomainUnicodeEmoji -> {
-                                Text(
-                                    text = emoji.emoji,
-                                    fontSize = 20.sp,
-                                )
-                            }
-                            is DomainGuildEmoji -> {
-                                OCImage(
-                                    url = emoji.url,
-                                    size = OCSize(64, 64),
-                                    modifier = Modifier
-                                        .size(18.dp),
-                                )
-                            }
-                            is DomainUnknownEmoji -> {}
-                        }
-                    }
-                }
-            }
+        QuickReactions(
+            emojis = viewModel.frequentReactions,
+            onReact = viewModel::onReact,
+            onAddReaction = onAddReaction,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
 
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier
-                    .size(42.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { /* TODO: reaction selector sheet */ },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add_reaction),
-                        contentDescription = "Open reaction picker",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier
-                            .padding(6.dp),
+        // One grouped surface, like a settings list, rather than a card per action
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column {
+                for (action in viewModel.actionRegistry.actions) {
+                    if (!action.isVisible(target)) continue
+                    MessageActionRow(
+                        action = action,
+                        onClick = { action.onClick(target) },
                     )
                 }
             }
         }
+    }
+}
 
-        val messageMenuItems = remember(viewModel.isEditable, viewModel.isDeletable, viewModel.pinState) {
-            arrayOf(
-                Quad("Reply", R.drawable.ic_reply, viewModel::onReply, true),
-                Quad("Edit", R.drawable.ic_edit, viewModel::onEdit, viewModel.isEditable),
-                Quad("Delete", R.drawable.ic_delete, viewModel::onDelete, viewModel.isDeletable),
-                Quad("Copy Message Link", R.drawable.ic_link, viewModel::onCopyLink, true),
-                Quad("Copy Message", R.drawable.ic_file_copy, viewModel::onCopyMessage, true),
-                Quad("Pin", R.drawable.ic_pin, viewModel::togglePinned, viewModel.pinState == MessageMenuViewModel.PinState.Pinnable),
-                Quad("Unpin", R.drawable.ic_pin, viewModel::togglePinned, viewModel.pinState == MessageMenuViewModel.PinState.Unpinnable),
-                Quad("Copy ID", R.drawable.ic_file_copy, viewModel::onCopyId, true),
-            )
-        }
-
-        for ((name, icon, onClick, enabled) in messageMenuItems) {
-            if (enabled) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(icon),
-                            contentDescription = null,
-                            modifier = Modifier.size(25.dp),
-                        )
-
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+@Composable
+private fun QuickReactions(
+    emojis: List<DomainEmoji>,
+    onReact: (DomainEmoji) -> Unit,
+    onAddReaction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        for (emoji in emojis) {
+            ReactionCircle(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onReact(emoji)
+                },
+            ) {
+                when (emoji) {
+                    is DomainUnicodeEmoji -> Text(text = emoji.emoji, fontSize = 22.sp)
+                    is DomainGuildEmoji -> OCImage(
+                        url = emoji.url,
+                        size = OCSize(64, 64),
+                        modifier = Modifier.size(24.dp),
+                    )
+                    is DomainUnknownEmoji -> {}
                 }
             }
         }
+
+        ReactionCircle(onClick = onAddReaction) {
+            Icon(
+                painter = painterResource(R.drawable.ic_add_reaction),
+                contentDescription = stringResource(R.string.message_action_add_reaction),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReactionCircle(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = CircleShape,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(contentAlignment = Alignment.Center) { content() }
+        }
+    }
+}
+
+@Composable
+private fun MessageActionRow(action: MessageAction, onClick: () -> Unit) {
+    val color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+    ) {
+        Icon(
+            painter = painterResource(action.icon),
+            contentDescription = null,
+            tint = if (action.destructive) color else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Text(
+            text = stringResource(action.label),
+            style = MaterialTheme.typography.bodyLarge,
+            color = color,
+        )
     }
 }

@@ -140,6 +140,7 @@ dependencies {
     implementation(libs.navreimagined)
     implementation(libs.hcaptcha)
     implementation(libs.shimmer)
+    implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.accompanist.webview)
 
     ksp(libs.materii.partial.ksp)

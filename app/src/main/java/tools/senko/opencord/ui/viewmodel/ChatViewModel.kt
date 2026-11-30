@@ -72,6 +72,7 @@ class ChatViewModel(
         val meMentioned by derivedStateOf {
             when {
                 message !is DomainMessageRegular -> false
+                message.author.id == currentUserId -> false
                 message.mentionEveryone -> true
                 message.mentions.any { it.id == currentUserId } -> true
                 else -> false
@@ -144,38 +145,81 @@ class ChatViewModel(
     /** Fetches the page of messages before the oldest loaded one */
     fun loadOlder() {
         if (loadingOlder || reachedStart || state != State.Loaded) return
-        val oldest = sortedMessages.lastOrNull()?.message ?: return
+        viewModelScope.launch { fetchOlderPage() }
+    }
+
+    /** @return whether a page was added */
+    private suspend fun fetchOlderPage(): Boolean {
+        if (loadingOlder || reachedStart) return false
+        val oldest = sortedMessages.lastOrNull()?.message ?: return false
         val channelId = channelId
 
         loadingOlder = true
         loadOlderFailed = false
-        viewModelScope.launch {
-            try {
-                val messages = withContext(Dispatchers.IO) {
-                    // From Discord, not the cache: cached history can have gaps from
-                    // sessions that missed messages
-                    messageStore.fetchMessages(channelId, before = oldest.id, refresh = true)
-                        .filter { it.id < oldest.id }
-                        .sortedByDescending { it.id }
-                }
-                val items = withContext(Dispatchers.IO) { buildItems(messages) }
-
-                if (channelId != this@ChatViewModel.channelId) return@launch
-                items.firstOrNull()?.let { newest ->
-                    val canMerge = canMessagesMerge(sortedMessages.lastOrNull()?.message, newest.message)
-                    sortedMessages.lastOrNull()?.topMerged = canMerge
-                    newest.bottomMerged = canMerge
-                }
-                sortedMessages.addAll(items)
-                reachedStart = messages.size < PAGE_SIZE
-            } catch (e: Exception) {
-                e.printStackTrace()
-                loadOlderFailed = true
-            } finally {
-                loadingOlder = false
+        try {
+            val messages = withContext(Dispatchers.IO) {
+                // From Discord, not the cache: cached history can have gaps from
+                // sessions that missed messages
+                messageStore.fetchMessages(channelId, before = oldest.id, refresh = true)
+                    .filter { it.id < oldest.id }
+                    .sortedByDescending { it.id }
             }
+            val items = withContext(Dispatchers.IO) { buildItems(messages) }
+
+            if (channelId != this.channelId) return false
+            items.firstOrNull()?.let { newest ->
+                val canMerge = canMessagesMerge(sortedMessages.lastOrNull()?.message, newest.message)
+                sortedMessages.lastOrNull()?.topMerged = canMerge
+                newest.bottomMerged = canMerge
+            }
+            sortedMessages.addAll(items)
+            reachedStart = messages.size < PAGE_SIZE
+            return items.isNotEmpty()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            loadOlderFailed = true
+            return false
+        } finally {
+            loadingOlder = false
         }
     }
+
+    /** A request for the list to scroll to a message (by list index), set by [jumpToMessage] */
+    var scrollRequest by mutableStateOf<Int?>(null)
+        private set
+
+    /** The message briefly highlighted after jumping to it */
+    var highlightedMessageId by mutableStateOf<Long?>(null)
+        private set
+
+    fun consumeScrollRequest() {
+        scrollRequest = null
+    }
+
+    /**
+     * Scrolls to [messageId] and highlights it, loading older pages first when it isn't loaded
+     * yet (up to a limit, so a reply to something years old doesn't page through everything).
+     */
+    fun jumpToMessage(messageId: Long) {
+        viewModelScope.launch {
+            var pages = 0
+            var index = getMessageIndexLinear(messageId)
+            while (index == null && pages < MAX_JUMP_PAGES && !reachedStart) {
+                if (!fetchOlderPage()) break
+                pages++
+                index = getMessageIndexLinear(messageId)
+            }
+            index ?: return@launch
+
+            scrollRequest = index
+            highlightedMessageId = messageId
+            delay(HIGHLIGHT_MS)
+            if (highlightedMessageId == messageId) highlightedMessageId = null
+        }
+    }
+
+    private fun getMessageIndexLinear(messageId: Long): Int? =
+        getMessageItemIndex(messageId)
 
     private fun getMessageItemIndex(messageId: Long): Int? {
         return sortedMessages
@@ -361,6 +405,8 @@ class ChatViewModel(
     private companion object {
         const val ACK_DELAY_MS = 750L
         const val PAGE_SIZE = 50
+        const val MAX_JUMP_PAGES = 10
+        const val HIGHLIGHT_MS = 1600L
 
         /** Like the official client: same author, within 7 minutes, on the same day */
         const val MERGE_WINDOW_MINUTES = 7

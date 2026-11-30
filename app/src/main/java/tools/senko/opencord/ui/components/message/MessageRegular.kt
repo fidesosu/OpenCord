@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.components.message
 
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +21,8 @@ import tools.senko.opencord.ui.components.message.reply.MessageReplyBranch
 fun MessageRegular(
     modifier: Modifier = Modifier,
     mentioned: Boolean = false,
+    /** Briefly true after jumping to this message */
+    highlighted: Boolean = false,
     topMerged: Boolean = false,
     bottomMerged: Boolean = false,
     shape: Shape = MaterialTheme.shapes.large,
@@ -32,6 +37,11 @@ fun MessageRegular(
     reactions: (@Composable () -> Unit)? = null,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.secondaryContainer
+    val highlight by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(if (highlighted) 150 else 900),
+        label = "highlight",
+    )
 
     Box(
         modifier = modifier
@@ -43,6 +53,7 @@ fun MessageRegular(
             )
             .drawBehind {
                 drawRect(if (mentioned) backgroundColor else Color.Unspecified)
+                drawRect(highlight)
             },
     ) {
         Column(

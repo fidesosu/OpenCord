@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.components.message.reply
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,12 +16,15 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun MessageReferenced(
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     avatar: @Composable (() -> Unit)? = null,
     author: @Composable (() -> Unit)? = null,
     content: @Composable (() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

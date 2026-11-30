@@ -125,6 +125,16 @@ fun ChatLoaded(
     }
 
     val coroutineScope = rememberCoroutineScope()
+
+    // Jumping to a message (e.g. the one replied to): bring it to the middle of the screen.
+    // In a reversed list the offset counts up from the bottom edge.
+    val scrollRequest = viewModel.scrollRequest
+    LaunchedEffect(scrollRequest) {
+        if (scrollRequest == null) return@LaunchedEffect
+        val viewport = listState.layoutInfo.viewportSize.height
+        listState.animateScrollToItem(scrollRequest, scrollOffset = -viewport / 2)
+        viewModel.consumeScrollRequest()
+    }
     val showJumpToPresent by remember {
         derivedStateOf { listState.firstVisibleItemIndex > JUMP_BUTTON_THRESHOLD }
     }
@@ -173,11 +183,13 @@ fun ChatLoaded(
                                 modifier = Modifier
                                     .fillMaxWidth(),
                                 mentioned = item.meMentioned,
+                                highlighted = viewModel.highlightedMessageId == message.id,
                                 topMerged = item.topMerged,
                                 bottomMerged = item.bottomMerged,
                                 reply = message.isReply.ifComposable {
                                     if (message.referencedMessage != null) {
                                         MessageReferenced(
+                                            onClick = { viewModel.jumpToMessage(message.referencedMessage.id) },
                                             avatar = {
                                                 MessageAvatar(url = message.referencedMessage.author.avatarUrl)
                                             },

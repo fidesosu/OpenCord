@@ -1,5 +1,6 @@
 package tools.senko.opencord.di
 
+import tools.senko.opencord.ui.screens.home.panels.messagemenu.MessageActionRegistry
 import tools.senko.opencord.ui.viewmodel.*
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -17,4 +18,7 @@ val viewModelModule = module {
     viewModelOf(::DirectMessagesViewModel)
     viewModelOf(::MembersViewModel)
     viewModelOf(::SettingsViewModel)
+
+    // Extension points the UI is built from (see ROADMAP.md, plugins)
+    single { MessageActionRegistry() }
 }

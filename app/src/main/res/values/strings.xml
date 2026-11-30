@@ -38,6 +38,33 @@
     <string name="chat_typing_many">Several people are typing…</string>
     <string name="chat_member_joined">%1$s joined the server.</string>
     <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+
+    <string name="message_action_reply">Reply</string>
+    <string name="message_action_edit">Edit</string>
+    <string name="message_action_delete">Delete</string>
+    <string name="message_action_pin">Pin</string>
+    <string name="message_action_unpin">Unpin</string>
+    <string name="message_action_copy_text">Copy text</string>
+    <string name="message_action_copy_link">Copy message link</string>
+    <string name="message_action_copy_id">Copy ID</string>
+    <string name="message_action_add_reaction">Add reaction</string>
+    <string name="message_toast_copied_link">Copied message link</string>
+    <string name="message_toast_copied_text">Copied text</string>
+    <string name="message_toast_copied_id">Copied message ID</string>
+    <string name="message_toast_pinned">Pinned message</string>
+    <string name="message_toast_unpinned">Unpinned message</string>
+    <string name="message_error_react">Couldn\'t add the reaction</string>
+    <string name="message_error_delete">Couldn\'t delete the message</string>
+    <string name="message_error_pin">Couldn\'t pin the message</string>
+    <string name="message_error_unpin">Couldn\'t unpin the message</string>
+
+    <string name="composer_replying_to">Replying to %1$s</string>
+    <string name="composer_editing">Editing message</string>
+    <string name="composer_mention_on">@ ON</string>
+    <string name="composer_mention_off">@ OFF</string>
+    <string name="composer_mention_toggle">Mention the author</string>
+    <string name="composer_send">Send message</string>
 
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>

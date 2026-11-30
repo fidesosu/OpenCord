@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
+import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
+import tools.senko.opencord.ui.components.emoji.EmojiPickerSheet
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -19,6 +21,17 @@ fun MessageMenu(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var firstRender by remember { mutableStateOf(true) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
+
+    if (showEmojiPicker) {
+        EmojiPickerSheet(
+            onPick = { emoji ->
+                showEmojiPicker = false
+                viewModel.onReact(DomainUnicodeEmoji(emoji))
+            },
+            onDismiss = { showEmojiPicker = false },
+        )
+    }
 
     LaunchedEffect(sheetState.isVisible) {
         if (firstRender) {
@@ -46,6 +59,7 @@ fun MessageMenu(
             MessageMenuViewModel.State.Loading -> MessageMenuLoading()
             MessageMenuViewModel.State.Loaded -> MessageMenuLoaded(
                 viewModel = viewModel,
+                onAddReaction = { showEmojiPicker = true },
             )
             MessageMenuViewModel.State.Closing -> {
                 LaunchedEffect(Unit) {
