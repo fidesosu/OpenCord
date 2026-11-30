@@ -9,6 +9,15 @@ import tools.senko.opencord.gateway.event.ChannelCreateEvent
 import tools.senko.opencord.gateway.event.ChannelDeleteEvent
 import tools.senko.opencord.gateway.event.ChannelUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
+import tools.senko.opencord.gateway.event.GuildCreateEvent
+import tools.senko.opencord.gateway.event.ThreadCreateEvent
+import tools.senko.opencord.gateway.event.ThreadDeleteEvent
+import tools.senko.opencord.gateway.event.ThreadListSyncEvent
+import tools.senko.opencord.gateway.event.ThreadUpdateEvent
+import tools.senko.opencord.rest.models.ApiChannel
+import tools.senko.opencord.rest.service.DiscordApiService
+import tools.senko.opencord.util.MentionNames
+import kotlinx.coroutines.CancellationException
 import tools.senko.opencord.gateway.onEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -28,11 +37,19 @@ interface ChannelStore {
 
     suspend fun fetchChannel(channelId: Long): DomainChannel?
     suspend fun fetchChannels(guildId: Long): List<DomainChannel>
+
+    /** Stores threads fetched by other means (a forum's posts, a thread just created) */
+    suspend fun putThreads(threads: List<ApiChannel>)
+
+    /** The next account's READY hasn't been stored yet; the cache itself is cleared separately */
+    fun clear()
 }
 
 class ChannelStoreImpl(
     gateway: DiscordGateway,
     private val cache: CacheDatabase,
+    private val api: DiscordApiService,
+    private val permissionStore: PermissionStore,
 ) : ChannelStore {
     private val events = MutableSharedFlow<ChannelEvent>()
     private val replaceEvents = MutableSharedFlow<List<DomainChannel>>()
@@ -68,7 +85,7 @@ class ChannelStoreImpl(
 
     override suspend fun fetchChannel(channelId: Long): DomainChannel? {
         return withContext(Dispatchers.IO) {
-            cache.channels().getChannel(channelId)?.toDomain()
+            (cache.channels().getChannel(channelId)?.toDomain()
                 ?: run {
                     // The cache can be empty right after a start (it lives in cacheDir), so a
                     // channel may only be known once the gateway's READY has been stored
@@ -77,20 +94,57 @@ class ChannelStoreImpl(
                         ?: return@run null
                     cache.channels().getChannel(channelId)?.toDomain()
                 }
+                ?: fetchFromApi(channelId))
+                ?.also { MentionNames.putChannel(it.id, it.name) }
         }
+    }
+
+    /**
+     * Threads that the user isn't in (a forum post, an archived thread) aren't sent by the
+     * gateway, so they're fetched when opened. DMs are left to PrivateChannelStore.
+     */
+    private suspend fun fetchFromApi(channelId: Long): DomainChannel? {
+        val channel = try {
+            api.getChannel(channelId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        val guildId = channel.guildId?.value ?: return null
+        permissionStore.putChannel(channel)
+        cache.channels().insertChannel(channel.toEntity(guildId))
+        return channel.toDomain()
+    }
+
+    override suspend fun putThreads(threads: List<ApiChannel>) {
+        withContext(Dispatchers.IO) {
+            threads.forEach { permissionStore.putChannel(it) }
+            val entities = threads.mapNotNull { thread -> thread.guildId?.value?.let { thread.toEntity(it) } }
+            cache.channels().insertChannels(entities)
+            entities.forEach {
+                MentionNames.putChannel(it.id, it.name)
+                events.emit(ChannelEvent.Update(it.toDomain()))
+            }
+        }
+    }
+
+    override fun clear() {
+        readyStored.value = false
     }
 
     override suspend fun fetchChannels(guildId: Long): List<DomainChannel> {
         return withContext(Dispatchers.IO) {
             cache.channels().getChannels(guildId)
                 .map { it.toDomain() }
+                .onEach { MentionNames.putChannel(it.id, it.name) }
         }
     }
 
     init {
         gateway.onEvent<ReadyEvent> { event ->
             val channels = event.data.guilds.flatMap { guild ->
-                guild.channels?.map { it.toEntity(guild.id.value) } ?: emptyList()
+                (guild.channels.orEmpty() + guild.threads.orEmpty()).map { it.toEntity(guild.id.value) }
             }
 
             val replaceChannels = channels.groupByTo(
@@ -104,6 +158,46 @@ class ChannelStoreImpl(
 
             cache.channels().replaceAllChannels(channels)
             readyStored.value = true
+        }
+
+        // A guild joined (or becoming available) during the session
+        gateway.onEvent<GuildCreateEvent> { event ->
+            val guildId = event.data.id.value
+            val channels = (event.data.channels.orEmpty() + event.data.threads.orEmpty())
+                .map { it.toEntity(guildId) }
+            if (channels.isEmpty()) return@onEvent
+            cache.runInTransaction {
+                cache.channels().deleteChannelsByGuild(guildId)
+                cache.channels().insertChannels(channels)
+            }
+            replaceEvents.emit(channels.map { it.toDomain() })
+        }
+
+        val onThread: suspend (ApiChannel, Boolean) -> Unit = { thread, isNew ->
+            val guildId = thread.guildId?.value
+            if (guildId != null) {
+                // Updates may leave out the name and other fields; keep what's known
+                val known = cache.channels().getChannel(thread.id.value)
+                val entity = thread.toEntity(guildId).let { new ->
+                    if (known != null && new.name.isEmpty()) new.copy(name = known.name) else new
+                }
+                cache.channels().insertChannel(entity)
+                MentionNames.putChannel(entity.id, entity.name)
+                events.emit(if (isNew && known == null) ChannelEvent.Add(entity.toDomain()) else ChannelEvent.Update(entity.toDomain()))
+            }
+        }
+        gateway.onEvent<ThreadCreateEvent> { onThread(it.data, true) }
+        gateway.onEvent<ThreadUpdateEvent> { onThread(it.data, false) }
+        gateway.onEvent<ThreadDeleteEvent> {
+            val threadId = it.data.id.value
+            events.emit(ChannelEvent.Delete(threadId))
+            cache.runInTransaction {
+                cache.channels().deleteChannel(threadId)
+                cache.messages().deleteByChannel(threadId)
+            }
+        }
+        gateway.onEvent<ThreadListSyncEvent> { event ->
+            event.data.threads.forEach { onThread(it.copy(guildId = event.data.guildId), true) }
         }
 
         gateway.onEvent<ChannelCreateEvent> {

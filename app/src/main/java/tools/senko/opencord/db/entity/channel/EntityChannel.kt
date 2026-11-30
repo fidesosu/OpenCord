@@ -38,6 +38,21 @@ data class EntityChannel(
     @ColumnInfo(name = "last_message_id")
     val lastMessageId: Long? = null,
 
+    @ColumnInfo(name = "topic")
+    val topic: String? = null,
+
+    @ColumnInfo(name = "archived", defaultValue = "0")
+    val archived: Boolean = false,
+
+    @ColumnInfo(name = "locked", defaultValue = "0")
+    val locked: Boolean = false,
+
+    @ColumnInfo(name = "message_count")
+    val messageCount: Int? = null,
+
+    @ColumnInfo(name = "owner_id")
+    val ownerId: Long? = null,
+
     // -------- DB relational data -------- //
     @ColumnInfo(name = "is_pins_stored")
     val pinsStored: Boolean,
@@ -53,6 +68,11 @@ fun ApiChannel.toEntity(guildId: Long): EntityChannel {
         parentId = parentId?.value,
         nsfw = nsfw,
         lastMessageId = lastMessageId?.value,
+        topic = topic,
+        archived = threadMetadata?.archived ?: false,
+        locked = threadMetadata?.locked ?: false,
+        messageCount = messageCount,
+        ownerId = ownerId?.value,
         pinsStored = false,
     )
 }

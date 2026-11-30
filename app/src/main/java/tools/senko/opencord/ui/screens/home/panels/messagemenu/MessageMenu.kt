@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
+import tools.senko.opencord.domain.message.DomainMessage
 import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
 import tools.senko.opencord.ui.components.emoji.EmojiPickerSheet
 import androidx.compose.material3.ModalBottomSheet
@@ -15,6 +16,7 @@ import org.koin.core.parameter.parametersOf
 fun MessageMenu(
     messageId: Long,
     onDismiss: (() -> Unit)? = null,
+    onCreateThread: ((DomainMessage) -> Unit)? = null,
     sheetState: SheetState = rememberModalBottomSheetState(),
     viewModel: MessageMenuViewModel =
         getLocalViewModel(parameters = { parametersOf(messageId) }),
@@ -43,6 +45,8 @@ fun MessageMenu(
 
     LaunchedEffect(viewModel.state) {
         if (viewModel.state == MessageMenuViewModel.State.Closing) {
+            val message = viewModel.message
+            if (viewModel.threadRequested && message != null) onCreateThread?.invoke(message)
             onDismiss?.invoke()
         }
     }

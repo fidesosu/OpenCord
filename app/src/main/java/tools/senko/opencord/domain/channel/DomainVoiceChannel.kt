@@ -9,6 +9,8 @@ data class DomainVoiceChannel(
     override val name: String,
     override val position: Int,
     override val parentId: Long?,
+    /** A Stage channel, where only speakers talk */
+    val isStage: Boolean = false,
 ) : DomainChannel() {
     override val sortingPriority: Short get() = 3
 }

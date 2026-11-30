@@ -53,7 +53,93 @@ class ChatViewModel(
         private set
 
     private fun updatePermissions() {
-        canSendMessages = permissionStore.can(channelId, DomainPermission.SEND_MESSAGES)
+        val channel = channel
+        canSendMessages = when {
+            channel is DomainForumChannel -> false
+            channel is DomainThreadChannel ->
+                permissionStore.can(channelId, DomainPermission.SEND_MESSAGES_IN_THREADS) &&
+                    (!channel.locked || permissionStore.can(channelId, DomainPermission.MANAGE_THREADS))
+            else -> permissionStore.can(channelId, DomainPermission.SEND_MESSAGES)
+        }
+        canPostInForum = channel is DomainForumChannel &&
+            permissionStore.can(channelId, DomainPermission.SEND_MESSAGES)
+        canCreateThreads = channel != null && channel !is DomainThreadChannel && channel !is DomainForumChannel &&
+            !isDirectMessage && permissionStore.can(channelId, DomainPermission.CREATE_PUBLIC_THREADS)
+    }
+
+    /** The open guild channel (null for DMs) */
+    var channel by mutableStateOf<DomainChannel?>(null)
+        private set
+
+    var canCreateThreads by mutableStateOf(false)
+        private set
+
+    /** Forums: starting a post takes Send Messages (Discord calls it Create Posts) */
+    var canPostInForum by mutableStateOf(false)
+        private set
+
+    /** Channels to go back to: opening a thread or forum post from a channel puts it here */
+    private val backStack = ArrayDeque<Long>()
+    var canGoBack by mutableStateOf(false)
+        private set
+
+    /** Opens a thread or forum post, remembering the current channel for [goBack] */
+    fun openThread(threadId: Long) {
+        if (threadId == channelId) return
+        backStack.addLast(channelId)
+        canGoBack = true
+        setOpenChannel(openChannel.value.guildId, threadId)
+        load()
+    }
+
+    fun goBack() {
+        val previous = backStack.removeLastOrNull() ?: return
+        canGoBack = backStack.isNotEmpty()
+        setOpenChannel(openChannel.value.guildId, previous)
+        load()
+    }
+
+    /** Starts a thread on a message and opens it */
+    fun createThread(messageId: Long, name: String) {
+        val channelId = channelId
+        viewModelScope.launch {
+            try {
+                val thread = api.createThreadFromMessage(channelId, messageId, name)
+                channelStore.putThreads(listOf(thread))
+                openThread(thread.id.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                toasts.showToast(R.string.threads_create_error)
+            }
+        }
+    }
+
+    /** Creates a post in the open forum and opens it */
+    fun createForumPost(title: String, content: String) {
+        val channelId = channelId
+        viewModelScope.launch {
+            try {
+                val thread = api.createThread(
+                    channelId,
+                    CreateThreadBody(name = title, message = ThreadMessageBody(content)),
+                )
+                channelStore.putThreads(listOf(thread))
+                openThread(thread.id.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                toasts.showToast(R.string.forum_post_error)
+            }
+        }
+    }
+
+    /** A channel picked from the drawer starts over */
+    fun clearBackStack() {
+        backStack.clear()
+        canGoBack = false
     }
 
     sealed interface State {
@@ -307,6 +393,21 @@ class ChatViewModel(
                     ?: if (guildChannel == null) privateChannelStore.fetchChannel(channelId) else null
                 val name = dm?.name ?: guildChannel?.name
                     ?: throw Error("Failed to load channel $channelId")
+
+                // A forum shows its posts instead of messages (see ThreadListViewModel)
+                if (guildChannel is DomainForumChannel) {
+                    withContext(Dispatchers.Main) {
+                        channelName = name
+                        channel = guildChannel
+                        isDirectMessage = false
+                        sortedMessages.clear()
+                        reachedStart = true
+                        updatePermissions()
+                        state = State.Loaded
+                    }
+                    return@launch
+                }
+
                 val messages = messageStore.fetchMessages(channelId, refresh = refresh)
                     .sortedByDescending { it.id }
 
@@ -315,7 +416,9 @@ class ChatViewModel(
 
                 withContext(Dispatchers.Main) {
                     channelName = name
+                    channel = guildChannel
                     isDirectMessage = dm != null
+                    updatePermissions()
                     reachedStart = messages.size < PAGE_SIZE
                     // Only mark where new messages start when some are from other people
                     lastReadAtOpen = lastRead?.takeIf { read ->
@@ -372,6 +475,21 @@ class ChatViewModel(
                     sortedMessages.removeAt(i)
                     updateDecorations((i - 1).coerceAtLeast(0)..i)
                 },
+            )
+        }
+
+        // Renamed, archived or locked while open
+        channelStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
+            event.fold(
+                onAdd = {},
+                onUpdate = { updated ->
+                    if (channel != null) {
+                        channel = updated
+                        channelName = updated.name
+                        updatePermissions()
+                    }
+                },
+                onDelete = {},
             )
         }
 

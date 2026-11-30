@@ -8,7 +8,16 @@ import tools.senko.opencord.rest.body.AttachmentUploadFile
 import tools.senko.opencord.rest.body.MessageEditBody
 
 import tools.senko.opencord.rest.body.AckBody
+import tools.senko.opencord.rest.body.AckBulkBody
+import tools.senko.opencord.rest.body.AckBulkEntry
 import tools.senko.opencord.rest.body.LogoutBody
+import tools.senko.opencord.rest.body.CreateThreadBody
+import tools.senko.opencord.rest.body.RelationshipBody
+import tools.senko.opencord.rest.body.FriendRequestBody
+import tools.senko.opencord.rest.body.OpenDmBody
+import tools.senko.opencord.rest.models.user.ApiUserProfile
+import tools.senko.opencord.rest.models.ApiChannel
+import tools.senko.opencord.rest.models.ApiThreadSearchResult
 
 import tools.senko.opencord.BuildConfig
 import tools.senko.opencord.domain.emoji.DomainEmoji
@@ -26,6 +35,9 @@ import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.utils.io.charsets.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import kotlin.text.Charsets
@@ -67,6 +79,41 @@ interface DiscordApiService {
         guildId: Long? = null,
         beforeId: Long? = null,
     ): List<ApiMessage>
+
+    suspend fun getChannel(channelId: Long): ApiChannel
+
+    /** Sets the user's vote in a poll (an empty list takes it back) */
+    suspend fun votePoll(channelId: Long, messageId: Long, answerIds: List<Int>)
+
+    suspend fun getInvite(code: String): tools.senko.opencord.rest.models.ApiInvite
+
+    /** Joins the guild (or group DM) an invite is for */
+    suspend fun joinInvite(code: String)
+
+    /** The users who reacted with [emoji] (the first 100) */
+    suspend fun getReactionUsers(channelId: Long, messageId: Long, emoji: DomainEmoji): List<tools.senko.opencord.rest.models.user.ApiUser>
+
+    /** Starts a thread on [messageId]; the thread gets the message's id */
+    suspend fun createThreadFromMessage(channelId: Long, messageId: Long, name: String): ApiChannel
+
+    /** Starts a thread without a message (forum posts need [message]) */
+    suspend fun createThread(channelId: Long, body: CreateThreadBody): ApiChannel
+
+    /** A channel's threads (or a forum's posts), newest activity first */
+    suspend fun searchThreads(channelId: Long, archived: Boolean, offset: Int = 0): ApiThreadSearchResult
+
+    /** Accepts a request or sends one ([type] null), or blocks (2) */
+    suspend fun putRelationship(userId: Long, type: Int?)
+    suspend fun deleteRelationship(userId: Long)
+    suspend fun sendFriendRequest(username: String)
+
+    suspend fun getUserProfile(userId: Long, guildId: Long?): ApiUserProfile
+
+    /** Opens (or finds) the DM with a user */
+    suspend fun openDm(userId: Long): ApiChannel
+
+    suspend fun joinThread(threadId: Long)
+    suspend fun leaveThread(threadId: Long)
 }
 
 class DiscordApiServiceImpl(
@@ -214,6 +261,165 @@ class DiscordApiServiceImpl(
         }
     }
 
+    override suspend fun getReactionUsers(channelId: Long, messageId: Long, emoji: DomainEmoji): List<tools.senko.opencord.rest.models.user.ApiUser> {
+        return withContext(Dispatchers.IO) {
+            // The same path as removing one's own reaction, without the user part
+            val url = getModifyReactionUrl(channelId, messageId, emoji, "").removeSuffix("/") + "?limit=100"
+            val response = client.get(url)
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun getInvite(code: String): tools.senko.opencord.rest.models.ApiInvite {
+        return withContext(Dispatchers.IO) {
+            val response = client.get("$BASE/invites/$code?with_counts=true")
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun joinInvite(code: String) {
+        withContext(Dispatchers.IO) {
+            client.post("$BASE/invites/$code") {
+                setBody(kotlinx.serialization.json.JsonObject(emptyMap()))
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun votePoll(channelId: Long, messageId: Long, answerIds: List<Int>) {
+        withContext(Dispatchers.IO) {
+            client.put("${getChannelUrl(channelId)}/polls/$messageId/answers/@me") {
+                setBody(
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("answer_ids", kotlinx.serialization.json.JsonArray(answerIds.map { kotlinx.serialization.json.JsonPrimitive(it.toString()) }))
+                    },
+                )
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun getChannel(channelId: Long): ApiChannel {
+        return withContext(Dispatchers.IO) {
+            val response = client.get(getChannelUrl(channelId))
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun createThreadFromMessage(channelId: Long, messageId: Long, name: String): ApiChannel {
+        return withContext(Dispatchers.IO) {
+            val response = client.post("${getChannelMessageUrl(channelId, messageId)}/threads") {
+                setBody(CreateThreadBody(name = name))
+            }
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun createThread(channelId: Long, body: CreateThreadBody): ApiChannel {
+        return withContext(Dispatchers.IO) {
+            val response = client.post("${getChannelUrl(channelId)}/threads") {
+                setBody(body)
+            }
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun searchThreads(channelId: Long, archived: Boolean, offset: Int): ApiThreadSearchResult {
+        return withContext(Dispatchers.IO) {
+            val url = "${getChannelUrl(channelId)}/threads/search" + queryParameters {
+                append("archived", archived.toString())
+                append("sort_by", "last_message_time")
+                append("sort_order", "desc")
+                append("limit", "25")
+                append("offset", offset.toString())
+            }
+            getIndexed(url).body()
+        }
+    }
+
+    /**
+     * Search endpoints answer 202 ("index not yet available") while Discord builds the
+     * channel's index, the first time it's searched; waits as asked and tries again.
+     */
+    private suspend fun getIndexed(url: String): io.ktor.client.statement.HttpResponse {
+        repeat(INDEX_RETRIES) {
+            val response = client.get(url)
+            if (response.status != HttpStatusCode.Accepted) {
+                response.expectSuccess()
+                return response
+            }
+            val retryAfter = response.body<IndexNotReady>().retryAfter.coerceIn(1.0, 15.0)
+            delay((retryAfter * 1000).toLong())
+        }
+        throw IllegalStateException("Discord's search index for $url isn't ready")
+    }
+
+    @Serializable
+    private data class IndexNotReady(
+        @SerialName("retry_after")
+        val retryAfter: Double = 5.0,
+    )
+
+    override suspend fun putRelationship(userId: Long, type: Int?) {
+        withContext(Dispatchers.IO) {
+            client.put("$BASE/users/@me/relationships/$userId") {
+                setBody(RelationshipBody(type))
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun deleteRelationship(userId: Long) {
+        withContext(Dispatchers.IO) {
+            client.delete("$BASE/users/@me/relationships/$userId").expectSuccess()
+        }
+    }
+
+    override suspend fun sendFriendRequest(username: String) {
+        withContext(Dispatchers.IO) {
+            client.post("$BASE/users/@me/relationships") {
+                setBody(FriendRequestBody(username))
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun getUserProfile(userId: Long, guildId: Long?): ApiUserProfile {
+        return withContext(Dispatchers.IO) {
+            val url = "$BASE/users/$userId/profile" + queryParameters {
+                append("with_mutual_guilds", "true")
+                append("with_mutual_friends_count", "true")
+                guildId?.let { append("guild_id", it.toString()) }
+            }
+            val response = client.get(url)
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun openDm(userId: Long): ApiChannel {
+        return withContext(Dispatchers.IO) {
+            val response = client.post("$BASE/users/@me/channels") {
+                setBody(OpenDmBody(listOf(userId.toString())))
+            }
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun joinThread(threadId: Long) {
+        withContext(Dispatchers.IO) {
+            client.put("${getChannelUrl(threadId)}/thread-members/@me").expectSuccess()
+        }
+    }
+
+    override suspend fun leaveThread(threadId: Long) {
+        withContext(Dispatchers.IO) {
+            client.delete("${getChannelUrl(threadId)}/thread-members/@me").expectSuccess()
+        }
+    }
+
     /** The client doesn't throw on error statuses by itself; actions the user takes should */
     private fun io.ktor.client.statement.HttpResponse.expectSuccess() {
         if (!status.isSuccess()) {
@@ -223,6 +429,7 @@ class DiscordApiServiceImpl(
 
     private companion object {
         const val BASE = BuildConfig.URL_API
+        const val INDEX_RETRIES = 4
 
         fun getChannelUrl(channelId: Long): String {
             return "$BASE/channels/$channelId"

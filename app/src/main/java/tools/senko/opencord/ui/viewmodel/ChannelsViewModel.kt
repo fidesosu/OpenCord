@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.channel.DomainCategoryChannel
 import tools.senko.opencord.domain.channel.DomainChannel
 import tools.senko.opencord.domain.channel.DomainUnreadState
+import tools.senko.opencord.domain.channel.DomainThreadChannel
 import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.store.*
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
@@ -50,6 +51,12 @@ class ChannelsViewModel(
         var mentionCount by mutableStateOf(mentionCount)
         var isUnread by mutableStateOf(_isUnread)
             private set
+
+        /** Active threads in this channel, shown below it */
+        val threads = mutableStateMapOf<Long, ChannelItemData>()
+        val threadsSorted by derivedStateOf {
+            threads.values.sortedWith { a, b -> a.channel compareTo b.channel }
+        }
 
         fun updateUnreadState(unreadState: DomainUnreadState?) {
             lastUnreadMessageId = unreadState?.lastMessageId
@@ -168,7 +175,9 @@ class ChannelsViewModel(
             state = State.Loaded
             event.fold(
                 onAdd = { channel ->
-                    if (channel is DomainCategoryChannel) {
+                    if (channel is DomainThreadChannel) {
+                        upsertThread(channel)
+                    } else if (channel is DomainCategoryChannel) {
                         categoryChannels[channel.id] = CategoryItemData(
                             channel = channel,
                             collapsed = false,
@@ -209,6 +218,8 @@ class ChannelsViewModel(
                                 },
                             )
                         }
+                    } else if (channel is DomainThreadChannel) {
+                        upsertThread(channel)
                     } else {
                         allChannelItems[channel.id]?.channel = channel
                     }
@@ -217,11 +228,32 @@ class ChannelsViewModel(
                     categoryChannels.remove(it)
                     val item = allChannelItems.remove(it) ?: return@fold
                     item.cancelJobs()
+                    if (item.channel is DomainThreadChannel) {
+                        item.channel.parentId?.let { parentId -> allChannelItems[parentId]?.threads?.remove(it) }
+                        return@fold
+                    }
                     item.channel.parentId
                         ?.let { categoryId -> categoryChannels[categoryId]?.channels?.remove(it) }
                         ?: noCategoryChannels.remove(it)
                 },
             )
+        }
+    }
+
+    /** Active threads show under their channel; archived ones are taken out of the list */
+    private suspend fun upsertThread(thread: DomainThreadChannel) {
+        val parent = thread.parentId?.let { allChannelItems[it] } ?: return
+        val existing = parent.threads[thread.id]
+        if (thread.archived || !canView(thread.id)) {
+            existing?.cancelJobs()
+            parent.threads.remove(thread.id)
+            allChannelItems.remove(thread.id)
+        } else if (existing != null) {
+            existing.channel = thread
+        } else {
+            val item = makeAliveChannelItem(thread)
+            allChannelItems[thread.id] = item
+            parent.threads[thread.id] = item
         }
     }
 
@@ -278,7 +310,9 @@ class ChannelsViewModel(
     private fun canView(channelId: Long) = permissionStore.can(channelId, DomainPermission.VIEW_CHANNEL)
 
     private suspend fun replaceChannels(allChannels: List<DomainChannel>) {
-        val channels = allChannels.filter { canView(it.id) }
+        val visible = allChannels.filter { canView(it.id) }
+        val threads = visible.filterIsInstance<DomainThreadChannel>().filter { !it.archived }
+        val channels = visible.filter { it !is DomainThreadChannel }
         val (categoryItems, channelItems) = channels
             .partition { it is DomainCategoryChannel }
             .let { (newCategories, newChannels) ->
@@ -309,11 +343,18 @@ class ChannelsViewModel(
         val noCategoryItems = channelItems
             .filterValues { it.channel.parentId == null }
 
+        val threadItems = threads.mapNotNull { thread ->
+            val parent = thread.parentId?.let { channelItems[it] } ?: return@mapNotNull null
+            parent.threads[thread.id] = makeAliveChannelItem(thread)
+            thread.id to parent.threads[thread.id]!!
+        }
+
         withContext(Dispatchers.Main) {
             synchronized(state) { // Needed or the old cached items can overwrite the new items from gw
                 allChannelItems.values.forEach { it.cancelJobs() }
                 allChannelItems.clear()
                 allChannelItems.putAll(channelItems)
+                allChannelItems.putAll(threadItems)
 
                 categoryChannels.clear()
                 categoryChannels.putAll(categoryItems)

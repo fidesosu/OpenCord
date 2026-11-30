@@ -32,6 +32,8 @@ class MessageActionTarget(
     val canEdit: Boolean,
     val canDelete: Boolean,
     val canPin: Boolean,
+    /** A thread can be started on the message (guild text channel, with permission) */
+    val canCreateThread: Boolean = false,
     /** The menu's own operations (reply, copy, ...) for the built-in actions */
     internal val menu: MessageMenuViewModel,
 )
@@ -79,6 +81,17 @@ class MessageActionRegistry {
                 icon = R.drawable.ic_pin,
                 isVisible = { it.canPin && it.message.pinned },
             ) { it.menu.togglePinned() }
+        )
+        register(
+            MessageAction(
+                key = "create_thread",
+                label = R.string.threads_create,
+                icon = R.drawable.ic_thread,
+                isVisible = { it.canCreateThread },
+            ) { it.menu.onCreateThread() }
+        )
+        register(
+            MessageAction("mark_unread", R.string.message_action_mark_unread, R.drawable.ic_mark_unread) { it.menu.onMarkUnread() }
         )
         register(
             MessageAction("copy_text", R.string.message_action_copy_text, R.drawable.ic_file_copy) { it.menu.onCopyMessage() }

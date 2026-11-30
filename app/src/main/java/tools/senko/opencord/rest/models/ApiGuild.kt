@@ -26,6 +26,13 @@ data class ApiGuild(
     @SerialName("channels")
     val channels: List<ApiChannel>? = null,
 
+    /** Active threads the current user is in */
+    @SerialName("threads")
+    val threads: List<ApiChannel>? = null,
+
+    @SerialName("emojis")
+    val emojis: List<tools.senko.opencord.rest.models.emoji.ApiGuildEmoji>? = null,
+
     @SerialName("roles")
     val roles: List<ApiRole>? = null,
 
@@ -46,6 +53,10 @@ data class ApiMemberRoles(
     /** READY's merged_members give the id directly */
     @SerialName("user_id")
     val userId: ApiSnowflake? = null,
+
+    /** Active threads the current user is in */
+    @SerialName("threads")
+    val threads: List<ApiChannel>? = null,
 
     @SerialName("roles")
     val roles: List<ApiSnowflake> = emptyList(),

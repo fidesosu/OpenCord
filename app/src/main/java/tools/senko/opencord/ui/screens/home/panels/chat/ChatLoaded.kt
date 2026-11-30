@@ -1,9 +1,14 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import tools.senko.opencord.domain.emoji.DomainEmoji
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import tools.senko.opencord.domain.message.DomainMessageMemberJoin
+import tools.senko.opencord.domain.message.DomainMessageSystem
+import tools.senko.opencord.ui.screens.profile.UserProfileSheet
+import androidx.compose.foundation.clickable
+import tools.senko.opencord.domain.message.DomainMessage
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,10 +114,46 @@ fun ChatLoaded(
         }
     }
 
+    var threadFor by remember { mutableStateOf<DomainMessage?>(null) }
+    var profileUserId by remember { mutableStateOf<Long?>(null) }
+    var reactionDetails by remember { mutableStateOf<Pair<DomainMessage, DomainEmoji>?>(null) }
+    reactionDetails?.let { (message, emoji) ->
+        ReactionUsersSheet(
+            channelId = message.channelId,
+            messageId = message.id,
+            emoji = emoji,
+            onUserClick = {
+                reactionDetails = null
+                profileUserId = it
+            },
+            onDismiss = { reactionDetails = null },
+        )
+    }
+    profileUserId?.let { userId ->
+        UserProfileSheet(
+            userId = userId,
+            guildId = viewModel.guildId.takeIf { it > 0 },
+            onDismiss = { profileUserId = null },
+        )
+    }
+    threadFor?.let { message ->
+        CreateThreadDialog(
+            title = stringResource(R.string.threads_create),
+            initialName = message.content.lineSequence().firstOrNull().orEmpty().take(40),
+            withMessage = false,
+            onConfirm = { name, _ ->
+                threadFor = null
+                viewModel.createThread(message.id, name)
+            },
+            onDismiss = { threadFor = null },
+        )
+    }
+
     if (messageMenuTarget != null) {
         MessageMenu(
             messageId = messageMenuTarget!!,
             onDismiss = { messageMenuTarget = null },
+            onCreateThread = { threadFor = it },
         )
     }
 

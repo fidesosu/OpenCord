@@ -36,7 +36,16 @@ enum class EventName(val eventName: String) {
     GuildRoleUpdate("GUILD_ROLE_UPDATE"),
     GuildRoleDelete("GUILD_ROLE_DELETE"),
     GuildMemberUpdate("GUILD_MEMBER_UPDATE"),
-    TypingStart("TYPING_START");
+    TypingStart("TYPING_START"),
+    ThreadCreate("THREAD_CREATE"),
+    ThreadUpdate("THREAD_UPDATE"),
+    ThreadDelete("THREAD_DELETE"),
+    ThreadListSync("THREAD_LIST_SYNC"),
+    PresenceUpdate("PRESENCE_UPDATE"),
+    RelationshipAdd("RELATIONSHIP_ADD"),
+    RelationshipRemove("RELATIONSHIP_REMOVE"),
+    RelationshipUpdate("RELATIONSHIP_UPDATE"),
+    UserGuildSettingsUpdate("USER_GUILD_SETTINGS_UPDATE");
     // PRESENCE_UPDATE and USER_SETTINGS_PROTO_UPDATE aren't handled yet; leaving them out
     // maps them to Unknown, which is skipped before decoding
     //    MessageReactionRemoveEmoji("MESSAGE_REACTION_REMOVE_EMOJI"),

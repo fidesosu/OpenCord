@@ -11,6 +11,10 @@ import tools.senko.opencord.gateway.event.ChannelCreateEvent
 import tools.senko.opencord.gateway.event.ChannelDeleteEvent
 import tools.senko.opencord.gateway.event.ChannelUpdateEvent
 import tools.senko.opencord.gateway.event.GuildCreateEvent
+import tools.senko.opencord.gateway.event.ThreadCreateEvent
+import tools.senko.opencord.gateway.event.ThreadListSyncEvent
+import tools.senko.opencord.gateway.event.ThreadUpdateEvent
+import tools.senko.opencord.rest.models.ApiChannelType
 import tools.senko.opencord.gateway.event.GuildDeleteEvent
 import tools.senko.opencord.gateway.event.GuildMemberUpdateEvent
 import tools.senko.opencord.gateway.event.GuildRoleCreateEvent
@@ -98,12 +102,17 @@ class PermissionStoreImpl(
         val guildId = channelGuild[channelId] ?: return null
         val guild = guilds[guildId] ?: return null
         val channel = guild.channels[channelId] ?: return null
-        computePermissions(guildId, guild, channel)
+        // Threads have no overwrites of their own; they follow their channel
+        val source = if (ApiChannelType.isThread(channel.type)) {
+            channel.parentId?.let { guild.channels[it] } ?: return null
+        } else channel
+        computePermissions(guildId, guild, source)
     }
 
     override fun visibleChannels(guildId: Long): List<PermissionStore.VisibleChannel> = synchronized(lock) {
         val guild = guilds[guildId] ?: return emptyList()
         guild.channels.mapNotNull { (id, channel) ->
+            if (ApiChannelType.isThread(channel.type)) return@mapNotNull null
             val permissions = computePermissions(guildId, guild, channel)
             if (permissions and VIEW_CHANNEL == 0L) return@mapNotNull null
             PermissionStore.VisibleChannel(id, channel.type, channel.parentId)
@@ -160,6 +169,7 @@ class PermissionStoreImpl(
             data.channels.clear()
             channels.forEach { putChannel(guildId, data, it) }
         }
+        guild.threads?.forEach { putChannel(guildId, data, it) }
         guilds[guildId] = data
     }
 
@@ -215,6 +225,11 @@ class PermissionStoreImpl(
             }
         }
         gateway.onEvent<ChannelCreateEvent> { onChannel(it.data) }
+        gateway.onEvent<ThreadCreateEvent> { onChannel(it.data) }
+        gateway.onEvent<ThreadUpdateEvent> { onChannel(it.data) }
+        gateway.onEvent<ThreadListSyncEvent> { event ->
+            event.data.threads.forEach { onChannel(it.copy(guildId = event.data.guildId)) }
+        }
         gateway.onEvent<ChannelUpdateEvent> { onChannel(it.data) }
         gateway.onEvent<ChannelDeleteEvent> { event ->
             val guildId = event.data.guildId?.value ?: return@onEvent

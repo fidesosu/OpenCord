@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import tools.senko.opencord.R
 import tools.senko.opencord.domain.channel.DomainTextChannel
 import tools.senko.opencord.domain.channel.DomainVoiceChannel
+import tools.senko.opencord.domain.channel.DomainAnnouncementChannel
+import tools.senko.opencord.domain.channel.DomainForumChannel
+import tools.senko.opencord.domain.channel.DomainThreadChannel
+import androidx.compose.runtime.key
+import androidx.compose.ui.text.style.TextOverflow
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.channel.list.ChannelListCategoryItem
 import tools.senko.opencord.ui.components.channel.list.ChannelListRegularItem
@@ -151,6 +156,9 @@ fun ChannelsListLoaded(
                 itemData = itemChannel,
                 isSelected = selectedChannelId == itemChannel.channel.id,
                 onClick = { onChannelSelect(itemChannel.channel.id) },
+                selectedChannelId = selectedChannelId,
+                onThreadClick = onChannelSelect,
+                onLongClick = onChannelLongClick,
             )
         }
 
@@ -195,6 +203,9 @@ fun ChannelsListLoaded(
                         itemData = itemChannel,
                         isSelected = selectedChannelId == itemChannel.channel.id,
                         onClick = { onChannelSelect(itemChannel.channel.id) },
+                        selectedChannelId = selectedChannelId,
+                        onThreadClick = onChannelSelect,
+                        onLongClick = onChannelLongClick,
                     )
                 }
             }
@@ -207,39 +218,57 @@ fun ChannelItem(
     itemData: ChannelsViewModel.ChannelItemData,
     isSelected: Boolean,
     onClick: () -> Unit,
+    selectedChannelId: Long = 0L,
+    onThreadClick: (Long) -> Unit = {},
+    onLongClick: (ChannelsViewModel.ChannelItemData) -> Unit = {},
 ) {
-    when (val channel = itemData.channel) {
-        is DomainTextChannel -> {
-            ChannelListRegularItem(
-                modifier = Modifier.padding(bottom = 2.dp),
-                title = { Text(channel.name) },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_tag),
-                        contentDescription = null,
-                    )
-                },
-                selected = isSelected,
-                showUnread = itemData.isUnread,
-                mentionCount = itemData.mentionCount,
-                onClick = onClick,
-            )
+    val channel = itemData.channel
+    val icon = when (channel) {
+        is DomainTextChannel -> R.drawable.ic_tag
+        is DomainAnnouncementChannel -> R.drawable.ic_channel_announcements
+        is DomainForumChannel -> R.drawable.ic_forum
+        is DomainVoiceChannel -> if (channel.isStage) R.drawable.ic_stage else R.drawable.ic_volume_up
+        is DomainThreadChannel -> R.drawable.ic_thread
+        else -> return
+    }
+    val isVoice = channel is DomainVoiceChannel
+
+    Column {
+        ChannelListRegularItem(
+            modifier = Modifier
+                .padding(bottom = 2.dp)
+                .then(if (channel is DomainThreadChannel) Modifier.padding(start = 24.dp) else Modifier),
+            title = {
+                Text(
+                    text = channel.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            icon = {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    modifier = if (channel is DomainThreadChannel) Modifier.size(18.dp) else Modifier,
+                )
+            },
+            // Voice channels can't be joined yet
+            selected = !isVoice && isSelected,
+            showUnread = !isVoice && itemData.isUnread,
+            mentionCount = if (isVoice) 0 else itemData.mentionCount,
+            onClick = if (isVoice) ({}) else onClick,
+            onLongClick = { onLongClick(itemData) },
+        )
+
+        for (thread in itemData.threadsSorted) {
+            key(thread.channel.id) {
+                ChannelItem(
+                    itemData = thread,
+                    isSelected = selectedChannelId == thread.channel.id,
+                    onClick = { onThreadClick(thread.channel.id) },
+                    onLongClick = onLongClick,
+                )
+            }
         }
-        is DomainVoiceChannel -> {
-            ChannelListRegularItem(
-                modifier = Modifier.padding(bottom = 2.dp),
-                title = { Text(channel.name) },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_volume_up),
-                        contentDescription = null,
-                    )
-                },
-                selected = false,
-                showUnread = false,
-                onClick = { /*TODO*/ },
-            )
-        }
-        else -> Unit
     }
 }

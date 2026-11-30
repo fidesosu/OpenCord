@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import tools.senko.opencord.db.entity.channel.EntityChannel
 import tools.senko.opencord.domain.Mentionable
 import tools.senko.opencord.rest.models.ApiChannel
+import tools.senko.opencord.rest.models.ApiChannelType
 
 @Immutable
 abstract class DomainChannel : Comparable<DomainChannel>, Mentionable {
@@ -36,70 +37,69 @@ abstract class DomainChannel : Comparable<DomainChannel>, Mentionable {
     }
 }
 
-fun ApiChannel.toDomain(): DomainChannel {
-    return when (type) {
-        2 -> DomainVoiceChannel(
-            id = id.value,
-            guildId = guildId?.value,
-            name = name,
-            position = position,
-            parentId = parentId?.value,
-        )
-        4 -> DomainCategoryChannel(
-            id = id.value,
-            guildId = guildId?.value,
-            name = name,
-            position = position,
-        )
-        5 -> DomainAnnouncementChannel(
-            id = id.value,
-            guildId = guildId?.value,
-            name = name,
-            position = position,
-            parentId = parentId?.value,
-            nsfw = nsfw,
-        )
-        else -> DomainTextChannel(
-            id = id.value,
-            guildId = guildId?.value,
-            name = name,
-            position = position,
-            parentId = parentId?.value,
-            nsfw = nsfw,
-        )
-    }
-}
+fun ApiChannel.toDomain(): DomainChannel = domainChannel(
+    id = id.value,
+    guildId = guildId?.value,
+    name = name,
+    type = type,
+    position = position,
+    parentId = parentId?.value,
+    nsfw = nsfw,
+    topic = topic,
+    archived = threadMetadata?.archived ?: false,
+    locked = threadMetadata?.locked ?: false,
+    messageCount = messageCount,
+    ownerId = ownerId?.value,
+)
 
-fun EntityChannel.toDomain(): DomainChannel {
-    return when (type) {
-        2 -> DomainVoiceChannel(
+fun EntityChannel.toDomain(): DomainChannel = domainChannel(
+    id = id,
+    guildId = guildId,
+    name = name,
+    type = type,
+    position = position,
+    parentId = parentId,
+    nsfw = nsfw,
+    topic = topic,
+    archived = archived,
+    locked = locked,
+    messageCount = messageCount,
+    ownerId = ownerId,
+)
+
+private fun domainChannel(
+    id: Long,
+    guildId: Long?,
+    name: String,
+    type: Int,
+    position: Int,
+    parentId: Long?,
+    nsfw: Boolean,
+    topic: String?,
+    archived: Boolean,
+    locked: Boolean,
+    messageCount: Int?,
+    ownerId: Long?,
+): DomainChannel = when (type) {
+    ApiChannelType.TEXT -> DomainTextChannel(id, guildId, name, position, parentId, nsfw, topic)
+    ApiChannelType.ANNOUNCEMENT -> DomainAnnouncementChannel(id, guildId, name, position, parentId, nsfw, topic)
+    ApiChannelType.VOICE -> DomainVoiceChannel(id, guildId, name, position, parentId, isStage = false)
+    ApiChannelType.STAGE -> DomainVoiceChannel(id, guildId, name, position, parentId, isStage = true)
+    ApiChannelType.CATEGORY -> DomainCategoryChannel(id, guildId, name, position)
+    ApiChannelType.FORUM, ApiChannelType.MEDIA -> DomainForumChannel(
+        id, guildId, name, position, parentId, nsfw, topic, isMedia = type == ApiChannelType.MEDIA,
+    )
+    ApiChannelType.ANNOUNCEMENT_THREAD, ApiChannelType.PUBLIC_THREAD, ApiChannelType.PRIVATE_THREAD ->
+        DomainThreadChannel(
             id = id,
             guildId = guildId,
             name = name,
-            position = position,
             parentId = parentId,
+            archived = archived,
+            locked = locked,
+            messageCount = messageCount,
+            ownerId = ownerId,
+            isPrivate = type == ApiChannelType.PRIVATE_THREAD,
         )
-        4 -> DomainCategoryChannel(
-            id = id,
-            guildId = guildId,
-            name = name,
-            position = position,
-        )
-        5 -> DomainAnnouncementChannel(
-            id = id,
-            guildId = guildId,
-            name = name,
-            position = position,
-            parentId = parentId,
-            nsfw = nsfw,
-        )
-        else -> DomainTextChannel(
-            id = id,
-            guildId = guildId,
-            name = name,
-            position = position,
-            parentId = parentId,
-            nsfw = nsfw,
-        )
-    }
+    else -> DomainUnknownChannel(id, guildId, name, position, parentId, type)
 }

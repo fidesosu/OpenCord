@@ -71,6 +71,11 @@ fun HomeScreen(
         panelState.openStart()
     }
 
+    // Back from a thread to where it was opened; the drawer's handler below goes first
+    BackHandler(enabled = chatViewModel.canGoBack) {
+        chatViewModel.goBack()
+    }
+
     BackHandler(enabled = panelState.currentValue != SwipePanelsValue.Center) {
         panelState.close()
     }
@@ -107,6 +112,7 @@ fun HomeScreen(
                                 .fillMaxHeight()
                                 .weight(1f),
                             onChannelSelect = {
+                                chatViewModel.clearBackStack()
                                 chatViewModel.load()
                                 panelState.close()
                             },
@@ -118,6 +124,7 @@ fun HomeScreen(
                                 .fillMaxHeight()
                                 .weight(1f),
                             onChannelSelect = {
+                                chatViewModel.clearBackStack()
                                 chatViewModel.load()
                                 panelState.close()
                             },

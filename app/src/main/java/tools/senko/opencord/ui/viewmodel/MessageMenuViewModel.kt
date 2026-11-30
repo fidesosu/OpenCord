@@ -9,6 +9,10 @@ import tools.senko.opencord.store.PermissionStore
 import androidx.annotation.StringRes
 import tools.senko.opencord.R
 import tools.senko.opencord.store.ComposerStore
+import tools.senko.opencord.store.ChannelStore
+import tools.senko.opencord.domain.message.DomainMessageRegular
+import tools.senko.opencord.domain.channel.DomainTextChannel
+import tools.senko.opencord.domain.channel.DomainAnnouncementChannel
 
 import tools.senko.opencord.store.ComposerMode
 
@@ -44,6 +48,8 @@ class MessageMenuViewModel(
     private val toasts: ToastManager,
     private val composer: ComposerStore,
     private val permissions: PermissionStore,
+    private val channels: ChannelStore,
+    private val unreads: tools.senko.opencord.store.UnreadStore,
     val actionRegistry: MessageActionRegistry,
 ) : ViewModel() {
     sealed interface State {
@@ -69,6 +75,12 @@ class MessageMenuViewModel(
         private set
     var pinState by mutableStateOf<PinState>(PinState.None)
         private set
+    var canCreateThread by mutableStateOf(false)
+        private set
+
+    /** Set when the user picked "Create thread"; the chat asks for a name, then creates it */
+    var threadRequested by mutableStateOf(false)
+        private set
 
     /** What the menu's actions work on, once loaded */
     val target: MessageActionTarget? by derivedStateOf {
@@ -78,6 +90,7 @@ class MessageMenuViewModel(
             canEdit = isEditable,
             canDelete = isDeletable,
             canPin = pinState != PinState.None,
+            canCreateThread = canCreateThread,
             menu = this,
         )
     }

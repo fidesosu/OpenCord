@@ -136,6 +136,33 @@ class EventDeserializationStrategy(
             EventName.TypingStart -> TypingStartEvent(
                 data = decoder.decodeSerializableValue(TypingStartData.serializer()),
             )
+            EventName.ThreadCreate -> ThreadCreateEvent(
+                data = decoder.decodeSerializableValue(ApiChannel.serializer()),
+            )
+            EventName.ThreadUpdate -> ThreadUpdateEvent(
+                data = decoder.decodeSerializableValue(ApiChannel.serializer()),
+            )
+            EventName.ThreadDelete -> ThreadDeleteEvent(
+                data = decoder.decodeSerializableValue(ApiChannel.serializer()),
+            )
+            EventName.ThreadListSync -> ThreadListSyncEvent(
+                data = decoder.decodeSerializableValue(ThreadListSyncData.serializer()),
+            )
+            EventName.PresenceUpdate -> PresenceUpdateEvent(
+                data = decoder.decodeSerializableValue(ApiPresence.serializer()),
+            )
+            EventName.RelationshipAdd -> RelationshipAddEvent(
+                data = decoder.decodeSerializableValue(ApiRelationship.serializer()),
+            )
+            EventName.RelationshipRemove -> RelationshipRemoveEvent(
+                data = decoder.decodeSerializableValue(ApiRelationship.serializer()),
+            )
+            EventName.RelationshipUpdate -> RelationshipUpdateEvent(
+                data = decoder.decodeSerializableValue(ApiRelationship.serializer()),
+            )
+            EventName.UserGuildSettingsUpdate -> UserGuildSettingsUpdateEvent(
+                data = decoder.decodeSerializableValue(JsonElement.serializer()),
+            )
             else -> throw IllegalArgumentException("Unknown event $eventName")
         }
     }

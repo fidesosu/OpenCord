@@ -18,6 +18,9 @@ val viewModelModule = module {
     viewModelOf(::DirectMessagesViewModel)
     viewModelOf(::MembersViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::ThreadListViewModel)
+    viewModelOf(::UserProfileViewModel)
+    viewModelOf(::FriendsViewModel)
 
     // Extension points the UI is built from (see ROADMAP.md, plugins)
     single { MessageActionRegistry() }
