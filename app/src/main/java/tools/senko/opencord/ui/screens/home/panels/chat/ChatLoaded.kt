@@ -428,6 +428,7 @@ fun ChatLoaded(
                                                 onClick = {
                                                     viewModel.reactToMessage(message.id, reaction.emoji)
                                                 },
+                                                onLongClick = { reactionDetails = message to reaction.emoji },
                                                 count = reaction.count,
                                                 meReacted = reaction.meReacted,
                                             ) {

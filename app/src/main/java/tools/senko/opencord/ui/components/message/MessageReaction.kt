@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.components.message
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.togetherWith
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun MessageReaction(
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     count: Int,
     meReacted: Boolean,
     modifier: Modifier = Modifier,
@@ -36,7 +38,7 @@ fun MessageReaction(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clickable(onClick = onClick)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(vertical = 5.dp, horizontal = 9.dp),
         ) {
             emote()
