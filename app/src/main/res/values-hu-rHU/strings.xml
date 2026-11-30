@@ -15,7 +15,6 @@
     <string name="login_mfa_code">2FA vagy Biztonsági Kód</string>
     <string name="login_mfa_confirm">Jóváhagyás</string>
     <string name="login_mfa_cancel">Mégse</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Kérlek válassz egy csatornát.</string>
     <string name="chat_input_hint">Üzenj ide: #%1$s</string>
     <string name="chat_loading_error">Hiba történt az üzenetek betöltése közben.</string>

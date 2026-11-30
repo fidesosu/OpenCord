@@ -19,7 +19,6 @@
     <string name="login_mfa_confirm">Confirm</string>
     <string name="login_mfa_cancel">Cancel</string>
 
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Pick a channel to start chatting.</string>
     <string name="chat_open_channels">Open channels</string>
     <string name="chat_no_send_permission">You don\'t have permission to send messages in this channel.</string>

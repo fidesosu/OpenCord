@@ -15,7 +15,6 @@
     <string name="login_mfa_code">Código de autenticación o de respaldo</string>
     <string name="login_mfa_confirm">Confirmar</string>
     <string name="login_mfa_cancel">Cancelar</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Seleccione un canal.</string>
     <string name="chat_input_hint">Mensaje #%1$s</string>
     <string name="chat_loading_error">Se produjo un error al cargar el chat.</string>

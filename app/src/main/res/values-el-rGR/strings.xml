@@ -15,7 +15,6 @@
     <string name="login_mfa_code">Έλεγχος ταυτότητας δύο παραγόντων ή Εφεδρικός κωδικός</string>
     <string name="login_mfa_confirm">Επιβεβαίωση</string>
     <string name="login_mfa_cancel">Ακύρωση</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Παρακαλούμε επιλέξτε ένα κανάλι.</string>
     <string name="chat_input_hint">Στείλτε ένα μήνυμα στο κανάλι #%1$s</string>
     <string name="chat_loading_error">Υπήρξε ένα σφάλμα κατά τη φόρτωση της ομιλίας.</string>

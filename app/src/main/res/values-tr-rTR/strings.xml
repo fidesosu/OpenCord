@@ -15,7 +15,6 @@
     <string name="login_mfa_code">2FA veya Yedek Kodu</string>
     <string name="login_mfa_confirm">Onay</string>
     <string name="login_mfa_cancel">Vazgeç</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Lütfen bir kanal seçin.</string>
     <string name="chat_input_hint">#%1$s\'ya Mesaj Gönder</string>
     <string name="chat_loading_error">Sohbet\'i yüklerken bir hata oluştu.</string>

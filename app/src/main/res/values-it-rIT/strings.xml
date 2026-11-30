@@ -15,7 +15,6 @@
     <string name="login_mfa_code">2FA o Codice Backup</string>
     <string name="login_mfa_confirm">Conferma</string>
     <string name="login_mfa_cancel">Cancella</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Per favore seleziona un canale.</string>
     <string name="chat_input_hint">Scrivi su #%1$s</string>
     <string name="chat_loading_error">Si è verificato un errore durante il caricamento della chat.</string>

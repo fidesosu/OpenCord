@@ -15,7 +15,6 @@
     <string name="login_mfa_code">雙重驗證或備用驗證碼</string>
     <string name="login_mfa_confirm">確認</string>
     <string name="login_mfa_cancel">取消</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">請選取一個頻道。</string>
     <string name="chat_input_hint">傳信息到 #%1$s</string>
     <string name="chat_loading_error">載入頻道內容時出現錯誤。</string>

@@ -15,7 +15,6 @@
     <string name="login_mfa_code">Kaksivaiheisen tunnistautumisen koodi tai varakoodi</string>
     <string name="login_mfa_confirm">Vahvista</string>
     <string name="login_mfa_cancel">Peruuta</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Valitse kanava.</string>
     <string name="chat_input_hint">Viesti kanavalle #%1$s</string>
     <string name="chat_loading_error">Keskustelua ladattaessa tapahtui virhe.</string>

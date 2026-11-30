@@ -15,7 +15,6 @@
     <string name="login_mfa_code">2FA atau Kode Cadangan</string>
     <string name="login_mfa_confirm">Konfirmasi</string>
     <string name="login_mfa_cancel">Batal</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Silahkan pilih sebuah saluran.</string>
     <string name="chat_input_hint">Pesan #%1$s</string>
     <string name="chat_loading_error">Terjadi kesalahan saat memuat obrolan.</string>

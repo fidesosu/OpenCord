@@ -15,7 +15,6 @@
     <string name="login_mfa_code">Mã xác minh 2 bước hoặc mã dự phòng</string>
     <string name="login_mfa_confirm">Xác nhận</string>
     <string name="login_mfa_cancel">Huỷ</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Vui lòng chọn một channel.</string>
     <string name="chat_input_hint">Tin nhắn #%1$s</string>
     <string name="chat_loading_error">Một sự cố đã xảy ra khi tải cuộc trò chuyện.</string>

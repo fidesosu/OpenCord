@@ -15,7 +15,6 @@
     <string name="login_mfa_code">2FA 또는 백업 코드</string>
     <string name="login_mfa_confirm">확인</string>
     <string name="login_mfa_cancel">취소</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">채널을 선택해 주세요.</string>
     <string name="chat_input_hint">#%1$s에 메시지 보내기</string>
     <string name="chat_loading_error">대화를 불러오던 중 오류가 발생했어요.</string>

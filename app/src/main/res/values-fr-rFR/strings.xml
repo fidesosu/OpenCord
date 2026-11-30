@@ -15,7 +15,6 @@
     <string name="login_mfa_code">La double authentification ou un code de secours</string>
     <string name="login_mfa_confirm">Confirmer</string>
     <string name="login_mfa_cancel">Annuler</string>
-    <string name="chat_title">#%1$s</string>
     <string name="chat_unselected_message">Veuillez sélectionner un salon.</string>
     <string name="chat_input_hint">Message #%1$s</string>
     <string name="chat_loading_error">Une erreur s\'est produite lors du chargement du chat.</string>

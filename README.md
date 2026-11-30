@@ -33,7 +33,7 @@
 ### Will this client support "plugins" or custom features/themes?
 
 Most likely in the future, however our first priority is to implement most of the stock client's
-features. To check our current progress, see [STATUS.md](/STATUS.md). You are always welcome to fork
+features. To check our current progress, see [ROADMAP.md](/ROADMAP.md) and [BACKLOG.md](/BACKLOG.md). You are always welcome to fork
 and add features or do it just privately!
 
 ### Is this against Discord TOS?
