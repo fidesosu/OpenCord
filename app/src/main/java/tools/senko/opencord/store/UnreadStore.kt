@@ -55,6 +55,19 @@ interface UnreadStore {
      * Does nothing when it's already read that far.
      */
     suspend fun ack(channelId: Long, messageId: Long)
+
+    /** Marks several channels read at once (channel id to newest message id) */
+    suspend fun ackAll(readUpTo: Map<Long, Long>)
+
+    /**
+     * "Mark unread": [messageId] and everything after it become unread. The chat stops marking
+     * the channel read while it stays open, like the official client.
+     */
+    suspend fun markUnread(channelId: Long, messageId: Long)
+
+    /** Whether the user marked the channel unread and hasn't left it since */
+    fun isManuallyUnread(channelId: Long): Boolean
+    fun clearManualUnread(channelId: Long)
 }
 
 class UnreadStoreImpl(
@@ -78,6 +91,34 @@ class UnreadStoreImpl(
                 )
             )
         }
+    }
+
+    private val manualUnread = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    override fun isManuallyUnread(channelId: Long) = channelId in manualUnread
+    override fun clearManualUnread(channelId: Long) {
+        manualUnread -= channelId
+    }
+
+    override suspend fun markUnread(channelId: Long, messageId: Long) {
+        // Read up to just before the message (snowflakes are ordered by time)
+        val readUpTo = messageId - 1
+        val mentions = _states.value[channelId]?.mentionCount ?: 0
+        manualUnread += channelId
+        setState(DomainUnreadState(channelId = channelId, mentionCount = mentions, lastMessageId = readUpTo))
+        api.ackManual(channelId, readUpTo, mentions)
+    }
+
+    override suspend fun ackAll(readUpTo: Map<Long, Long>) {
+        val needed = readUpTo.filter { (channelId, messageId) ->
+            val current = _states.value[channelId]
+            current == null || current.lastMessageId < messageId || current.mentionCount > 0
+        }
+        if (needed.isEmpty()) return
+        for ((channelId, messageId) in needed) {
+            setState(DomainUnreadState(channelId = channelId, mentionCount = 0, lastMessageId = messageId))
+        }
+        api.ackBulk(needed)
     }
 
     override suspend fun ack(channelId: Long, messageId: Long) {

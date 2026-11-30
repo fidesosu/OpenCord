@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.components.guild.list
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Badge
@@ -32,6 +33,7 @@ fun RegularGuildItem(
     showIndicator: Boolean,
     modifier: Modifier = Modifier,
     mentionCount: Int = 0,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val indicatorFraction by animateFloatAsState(if (selected) 0.8f else 0.15f)
@@ -57,7 +59,7 @@ fun RegularGuildItem(
                 .padding(horizontal = 12.dp)
                 .size(48.dp)
                 .clip(RoundedCornerShape(imageCornerRadius))
-                .clickable(onClick = onClick),
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             contentAlignment = Alignment.Center,
         ) {
             content()

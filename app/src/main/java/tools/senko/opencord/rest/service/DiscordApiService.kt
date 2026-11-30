@@ -64,6 +64,12 @@ interface DiscordApiService {
     /** Marks [channelId] read up to [messageId] */
     suspend fun ackMessage(channelId: Long, messageId: Long)
 
+    /** Moves the read marker back to [messageId] ("Mark unread") */
+    suspend fun ackManual(channelId: Long, messageId: Long, mentionCount: Int)
+
+    /** Marks channels read up to the given messages, at once (channel id to message id) */
+    suspend fun ackBulk(readUpTo: Map<Long, Long>)
+
     /** Gets a signed upload URL for each file, to upload them before sending a message */
     suspend fun requestAttachmentUploads(channelId: Long, files: List<AttachmentUploadFile>): List<AttachmentUploadSlot>
 
@@ -235,10 +241,30 @@ class DiscordApiServiceImpl(
         }
     }
 
+    override suspend fun ackManual(channelId: Long, messageId: Long, mentionCount: Int) {
+        withContext(Dispatchers.IO) {
+            client.post("${getChannelMessageUrl(channelId, messageId)}/ack") {
+                setBody(AckBody.now().copy(manual = true, mentionCount = mentionCount))
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun ackBulk(readUpTo: Map<Long, Long>) {
+        if (readUpTo.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            // Discord takes at most 100 at a time
+            for (chunk in readUpTo.entries.chunked(100)) {
+                client.post("$BASE/read-states/ack-bulk") {
+                    setBody(AckBulkBody(chunk.map { AckBulkEntry(it.key.toString(), it.value.toString()) }))
+                }.expectSuccess()
+            }
+        }
+    }
+
     override suspend fun addMeReaction(channelId: Long, messageId: Long, emoji: DomainEmoji) {
         withContext(Dispatchers.IO) {
             val url = getModifyReactionUrl(channelId, messageId, emoji, "@me")
-            client.put(url)
+            client.put(url).expectSuccess()
         }
     }
 

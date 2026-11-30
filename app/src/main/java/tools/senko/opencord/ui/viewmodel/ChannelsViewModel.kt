@@ -366,6 +366,13 @@ class ChannelsViewModel(
         }
     }
 
+    fun markChannelRead(channelId: Long) {
+        viewModelScope.launch {
+            val newest = lastMessageStore.getLastMessageId(channelId) ?: return@launch
+            unreadStore.ack(channelId, newest)
+        }
+    }
+
     fun selectChannel(channelId: Long) {
         setOpenChannel(persistentGuildId, channelId)
     }

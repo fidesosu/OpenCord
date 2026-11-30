@@ -57,6 +57,7 @@ fun ChannelsListLoaded(
     noCategoryChannels: SnapshotStateMap<Long, ChannelsViewModel.ChannelItemData>,
     modifier: Modifier = Modifier,
     lazyListState: LazyListState = rememberLazyListState(),
+    onChannelLongClick: (ChannelsViewModel.ChannelItemData) -> Unit = {},
 ) {
     val sortedCategoryChannels by remember(categoryChannels) {
         derivedStateOf {

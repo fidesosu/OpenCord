@@ -389,6 +389,8 @@ class ChatViewModel(
 
         viewModelScope.coroutineContext.cancelChildren()
         composerStore.setMode(ComposerMode.Normal)
+        unreadStore.clearManualUnread(channelId)
+        tools.senko.opencord.notifications.AppVisibility.viewingChannelId = channelId
 
         state = State.Loading
         loadingOlder = false
@@ -553,6 +555,7 @@ class ChatViewModel(
     fun markRead() {
         val newest = sortedMessages.firstOrNull()?.message?.id ?: return
         val channelId = channelId
+        if (unreadStore.isManuallyUnread(channelId)) return
         ackJob?.cancel()
         ackJob = viewModelScope.launch {
             delay(ACK_DELAY_MS)

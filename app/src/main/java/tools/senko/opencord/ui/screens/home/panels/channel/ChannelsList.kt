@@ -1,5 +1,16 @@
 package tools.senko.opencord.ui.screens.home.panels.channel
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import tools.senko.opencord.R
+import org.koin.compose.koinInject
+import tools.senko.opencord.manager.ClipboardManager
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.ui.components.ActionSheet
+import tools.senko.opencord.ui.components.SheetAction
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +30,30 @@ fun ChannelsList(
     modifier: Modifier = Modifier,
     lazyListState: LazyListState = rememberLazyListState(),
 ) {
+    val clipboard: ClipboardManager = koinInject()
+    val toasts: ToastManager = koinInject()
+    var menuFor by remember { mutableStateOf<ChannelsViewModel.ChannelItemData?>(null) }
+    menuFor?.let { item ->
+        val channel = item.channel
+        ActionSheet(
+            title = channel.name,
+            onDismiss = { menuFor = null },
+            actions = listOf(
+                SheetAction(stringResource(R.string.channel_action_mark_read), R.drawable.ic_mark_unread) {
+                    viewModel.markChannelRead(channel.id)
+                },
+                SheetAction(stringResource(R.string.channel_action_copy_link), R.drawable.ic_link) {
+                    clipboard.setLink("https://discord.com/channels/${channel.guildId}/${channel.id}")
+                    toasts.showToast(R.string.toast_copied_link)
+                },
+                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                    clipboard.setText(channel.id.toString())
+                    toasts.showToast(R.string.toast_copied_id)
+                },
+            ),
+        )
+    }
+
     CompositionLocalProvider(LocalAbsoluteTonalElevation provides 1.dp) {
         Surface(
             modifier = modifier,
@@ -52,6 +87,7 @@ fun ChannelsList(
                         categoryChannels = viewModel.categoryChannels,
                         noCategoryChannels = viewModel.noCategoryChannels,
                         lazyListState = lazyListState,
+                        onChannelLongClick = { menuFor = it },
                     )
                 }
                 is ChannelsViewModel.State.Error -> {

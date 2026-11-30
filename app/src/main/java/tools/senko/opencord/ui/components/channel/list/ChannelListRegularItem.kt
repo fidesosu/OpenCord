@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.components.channel.list
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,6 +32,7 @@ fun ChannelListRegularItem(
     showUnread: Boolean,
     modifier: Modifier = Modifier,
     mentionCount: Int = 0,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val indicatorFraction by animateFloatAsState(if (selected) 0.7f else 0.15f)
     val tonalElevation by animateDpAsState(if (selected) 5.dp else 0.dp)
@@ -51,9 +54,10 @@ fun ChannelListRegularItem(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
             shape = MaterialTheme.shapes.medium,
-            onClick = onClick,
             tonalElevation = tonalElevation,
         ) {
             Row(

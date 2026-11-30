@@ -27,6 +27,7 @@ fun GuildsListLoaded(
     directMessagesSelected: Boolean,
     modifier: Modifier = Modifier,
     directMessagesMentions: Int = 0,
+    onGuildLongClick: (GuildItem.Guild) -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier,
@@ -68,6 +69,7 @@ fun GuildsListLoaded(
                         showIndicator = item.unread,
                         mentionCount = item.mentionCount,
                         onClick = { onGuildSelect(guild.id) },
+                        onLongClick = { onGuildLongClick(item) },
                     ) {
                         if (guild.iconUrl != null) {
                             GuildsListItemImage(

@@ -96,6 +96,23 @@ class GuildsViewModel(
             }
     }
 
+    /** Marks every channel the user can see in [guildId] read */
+    fun markGuildRead(guildId: Long) {
+        viewModelScope.launch {
+            val lastIds = lastMessageStore.lastMessageIds.value
+            val readUpTo = permissionStore.visibleChannels(guildId)
+                .mapNotNull { channel -> lastIds[channel.id]?.let { channel.id to it } }
+                .toMap()
+            try {
+                unreadStore.ackAll(readUpTo)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
     fun selectDirectMessages() {
         persistentGuildId = DIRECT_MESSAGES_ID
         directMessagesSelected = true

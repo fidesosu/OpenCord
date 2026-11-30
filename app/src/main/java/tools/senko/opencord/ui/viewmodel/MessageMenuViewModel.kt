@@ -161,6 +161,19 @@ class MessageMenuViewModel(
         }
     }
 
+    fun onMarkUnread() {
+        val msg = message ?: return
+        state = State.Closing
+        runAction(R.string.message_error_mark_unread) {
+            unreads.markUnread(msg.channelId, msg.id)
+        }
+    }
+
+    fun onCreateThread() {
+        threadRequested = true
+        state = State.Closing
+    }
+
     fun onCopyId() {
         val id = message?.id ?: return
         clipboard.setText(id.toString())

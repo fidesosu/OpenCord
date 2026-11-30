@@ -1,5 +1,14 @@
 package tools.senko.opencord.ui.screens.home.panels.guild
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import org.koin.compose.koinInject
+import tools.senko.opencord.manager.ClipboardManager
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.ui.components.ActionSheet
+import tools.senko.opencord.ui.components.SheetAction
 import tools.senko.opencord.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -19,6 +28,26 @@ fun GuildsList(
     modifier: Modifier = Modifier,
     viewModel: GuildsViewModel = koinViewModel(),
 ) {
+    val clipboard: ClipboardManager = koinInject()
+    val toasts: ToastManager = koinInject()
+    var menuFor by remember { mutableStateOf<GuildsViewModel.GuildItem.Guild?>(null) }
+    menuFor?.let { item ->
+        val guild = item.data
+        ActionSheet(
+            title = guild.name,
+            onDismiss = { menuFor = null },
+            actions = listOf(
+                SheetAction(stringResource(R.string.guild_action_mark_read), R.drawable.ic_mark_unread) {
+                    viewModel.markGuildRead(guild.id)
+                },
+                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                    clipboard.setText(guild.id.toString())
+                    toasts.showToast(R.string.toast_copied_id)
+                },
+            ),
+        )
+    }
+
     when (viewModel.state) {
         GuildsViewModel.State.Loading -> {
             GuildsListLoading(modifier = modifier)
@@ -37,6 +66,7 @@ fun GuildsList(
                     onDirectMessagesSelect()
                 },
                 directMessagesSelected = viewModel.directMessagesSelected,
+                onGuildLongClick = { menuFor = it },
             )
         }
         GuildsViewModel.State.Error -> {
