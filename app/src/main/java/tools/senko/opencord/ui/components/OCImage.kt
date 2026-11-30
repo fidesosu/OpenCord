@@ -36,6 +36,7 @@ fun OCImage(
     alpha: Float = DefaultAlpha,
     colorFilter: ColorFilter? = null,
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
+    contentDescription: String? = null,
 ) {
     val context = LocalContext.current
 
@@ -57,8 +58,10 @@ fun OCImage(
 
     AsyncImage(
         model = model,
-        contentDescription = null,
+        contentDescription = contentDescription,
         placeholder = placeholder,
+        // Keep the tonal block when loading fails, instead of a hole in the layout
+        error = placeholder,
         modifier = modifier,
         alignment = alignment,
         contentScale = contentScale,

@@ -50,7 +50,7 @@ fun Chat(
                     IconButton(onChannelsButtonClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_menu),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.chat_open_channels),
                         )
                     }
                 },
@@ -58,13 +58,13 @@ fun Chat(
                     IconButton(onClick = onPinsButtonClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_pin),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.chat_open_pins),
                         )
                     }
                     IconButton(onMembersButtonClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_people),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.chat_open_members),
                         )
                     }
                 },

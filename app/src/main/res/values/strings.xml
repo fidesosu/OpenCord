@@ -20,7 +20,10 @@
     <string name="login_mfa_cancel">Cancel</string>
 
     <string name="chat_title">#%1$s</string>
-    <string name="chat_unselected_message">Please select a channel.</string>
+    <string name="chat_unselected_message">Pick a channel to start chatting.</string>
+    <string name="chat_open_channels">Open channels</string>
+    <string name="chat_open_members">Show members</string>
+    <string name="chat_open_pins">Pinned messages</string>
     <string name="chat_input_hint">Message #%1$s</string>
     <string name="chat_input_hint_dm">Message @%1$s</string>
     <string name="chat_loading_error">An error occurred while loading the chat.</string>
@@ -69,7 +72,8 @@
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>
 
-    <string name="channel_unselected_message">Please select a guild.</string>
+    <string name="channel_unselected_message">Pick a server to see its channels.</string>
+    <string name="guilds_load_error">Couldn\'t load your servers.</string>
 
     <string name="channels_collapse_category">Collapse category</string>
 
@@ -105,6 +109,14 @@
     <string name="message_reply_unknown">Unknown message.</string>
 
     <string name="guilds_home">Home</string>
+
+    <string name="mentions_load_error">Couldn\'t load your mentions.</string>
+    <string name="mentions_empty_title">No mentions yet</string>
+    <string name="mentions_empty_text">When someone mentions you, it shows up here.</string>
+    <string name="mentions_filters">Mention filters</string>
+    <string name="mentions_filter_everyone">Include @everyone mentions</string>
+    <string name="mentions_filter_roles">Include role mentions</string>
+    <string name="mentions_filter_all_servers">Include mentions from all servers</string>
 
     <string name="guild_boost_level">Server boost level</string>
 

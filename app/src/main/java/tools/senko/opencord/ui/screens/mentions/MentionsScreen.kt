@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.screens.mentions
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.togetherWith
@@ -93,7 +96,7 @@ fun MentionsScreen(
                     )
 
                     Text(
-                        text = "Mention Filters",
+                        text = stringResource(R.string.mentions_filters),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -106,9 +109,9 @@ fun MentionsScreen(
                     viewModel.includeAllServers,
                 ) {
                     arrayOf(
-                        Triple("Include @everyone mentions", viewModel.includeEveryone, viewModel::toggleEveryone),
-                        Triple("Include role mentions", viewModel.includeRoles, viewModel::toggleRoles),
-                        Triple("Include mentions from all servers", viewModel.includeAllServers, viewModel::toggleCurrentServer),
+                        Triple(R.string.mentions_filter_everyone, viewModel.includeEveryone, viewModel::toggleEveryone),
+                        Triple(R.string.mentions_filter_roles, viewModel.includeRoles, viewModel::toggleRoles),
+                        Triple(R.string.mentions_filter_all_servers, viewModel.includeAllServers, viewModel::toggleCurrentServer),
                     )
                 }
 
@@ -124,7 +127,7 @@ fun MentionsScreen(
                             .padding(start = 6.dp),
                     ) {
                         Text(
-                            text = name,
+                            text = stringResource(name),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -226,6 +229,13 @@ fun MentionsScreen(
                 when (messages.loadState.refresh) {
                     LoadState.Loading -> {} // Handled by PullToRefreshBox
                     is LoadState.NotLoading -> {
+                        if (messages.itemCount == 0 && messages.loadState.append.endOfPaginationReached) item {
+                            MentionsMessage(
+                                title = stringResource(R.string.mentions_empty_title),
+                                text = stringResource(R.string.mentions_empty_text),
+                                modifier = Modifier.fillParentMaxSize(),
+                            )
+                        }
                         items(
                             count = messages.itemCount,
                             key = messages.itemKey { it.id },
@@ -241,14 +251,11 @@ fun MentionsScreen(
                         }
                     }
                     is LoadState.Error -> item {
-                        Box(
-                            modifier = Modifier
-                                .fillParentMaxSize()
-                                .padding(bottom = 50.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Failed to load")
-                        }
+                        MentionsMessage(
+                            title = stringResource(R.string.mentions_load_error),
+                            onRetry = messages::retry,
+                            modifier = Modifier.fillParentMaxSize(),
+                        )
                     }
                 }
 
@@ -262,7 +269,11 @@ fun MentionsScreen(
                         )
                     }
                     is LoadState.Error -> item {
-                        Text("Failed to load")
+                        MentionsMessage(
+                            title = stringResource(R.string.mentions_load_error),
+                            onRetry = messages::retry,
+                            modifier = Modifier.fillParentMaxWidth().padding(vertical = 16.dp),
+                        )
                     }
                     else -> {}
                 }
@@ -453,5 +464,39 @@ private fun MentionsPageMessage(
             }
         }
         else -> {}
+    }
+}
+
+/** A centered note in the mentions list: empty, or failed with a way to retry */
+@Composable
+private fun MentionsMessage(
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    onRetry: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        if (text != null) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (onRetry != null) {
+            FilledTonalButton(onClick = onRetry) {
+                Text(stringResource(R.string.action_retry))
+            }
+        }
     }
 }

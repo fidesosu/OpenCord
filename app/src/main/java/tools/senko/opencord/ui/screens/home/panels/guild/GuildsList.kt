@@ -1,5 +1,12 @@
 package tools.senko.opencord.ui.screens.home.panels.guild
 
+import tools.senko.opencord.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import tools.senko.opencord.ui.viewmodel.GuildsViewModel
@@ -33,7 +40,13 @@ fun GuildsList(
             )
         }
         GuildsViewModel.State.Error -> {
-
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_error),
+                    contentDescription = stringResource(R.string.guilds_load_error),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
