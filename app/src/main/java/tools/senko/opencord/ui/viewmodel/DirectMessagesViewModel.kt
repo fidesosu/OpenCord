@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.domain.channel.DomainUnreadState
+import tools.senko.opencord.store.UnreadRules
+import tools.senko.opencord.store.UnreadStore
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +18,17 @@ import tools.senko.opencord.util.collectIn
 class DirectMessagesViewModel(
     privateChannelStore: PrivateChannelStore,
     persistentDataManager: PersistentDataManager,
+    unreadStore: UnreadStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** Each DM's read state, for its unread look and message count */
+    var readStates by mutableStateOf<Map<Long, DomainUnreadState>>(emptyMap())
+        private set
+
+    fun isUnread(channel: DomainPrivateChannel) =
+        UnreadRules.isUnread(channel.lastMessageId, readStates[channel.id])
+
+    fun mentionCount(channel: DomainPrivateChannel) = readStates[channel.id]?.mentionCount ?: 0
+
     var channels by mutableStateOf(privateChannelStore.channels.value)
         private set
 
@@ -35,5 +48,7 @@ class DirectMessagesViewModel(
         privateChannelStore.channels.collectIn(viewModelScope) {
             channels = it
         }
+
+        unreadStore.states.collectIn(viewModelScope) { readStates = it }
     }
 }

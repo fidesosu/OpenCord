@@ -117,6 +117,9 @@
     <string name="message_reply_unknown">Unknown message.</string>
 
     <string name="guilds_home">Home</string>
+    <string name="dms_title">Direct Messages</string>
+    <string name="dms_empty">No direct messages yet</string>
+    <string name="dms_group_members">%1$d members</string>
 
     <string name="mentions_load_error">Couldn\'t load your mentions.</string>
     <string name="mentions_empty_title">No mentions yet</string>

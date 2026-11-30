@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.screens.home.panels.dm
 
+import tools.senko.opencord.ui.components.indicator.MentionCountBadge
+import tools.senko.opencord.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,7 +40,7 @@ fun DirectMessagesList(
             ) {
                 item(key = "header") {
                     Text(
-                        text = "Direct Messages",
+                        text = stringResource(R.string.dms_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -47,7 +50,7 @@ fun DirectMessagesList(
                 if (viewModel.channels.isEmpty()) {
                     item(key = "empty") {
                         Text(
-                            text = "No direct messages yet",
+                            text = stringResource(R.string.dms_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -59,6 +62,8 @@ fun DirectMessagesList(
                     DirectMessageItem(
                         channel = channel,
                         selected = channel.id == viewModel.selectedChannelId,
+                        unread = viewModel.isUnread(channel),
+                        mentionCount = viewModel.mentionCount(channel),
                         onClick = {
                             viewModel.selectChannel(channel.id)
                             onChannelSelect()
@@ -75,6 +80,8 @@ fun DirectMessagesList(
 private fun DirectMessageItem(
     channel: DomainPrivateChannel,
     selected: Boolean,
+    unread: Boolean,
+    mentionCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,20 +121,28 @@ private fun DirectMessageItem(
                 }
             }
 
+            // Read conversations are muted, like read channels in the channel list
+            val emphasized = unread || selected
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = channel.name,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (unread) FontWeight.Bold else null,
+                    color = if (emphasized) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (channel.isGroup) {
                     Text(
-                        text = "${channel.recipients.size + 1} members",
+                        text = stringResource(R.string.dms_group_members, channel.recipients.size + 1),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            if (mentionCount > 0) {
+                MentionCountBadge(mentionCount = mentionCount)
             }
         }
     }
