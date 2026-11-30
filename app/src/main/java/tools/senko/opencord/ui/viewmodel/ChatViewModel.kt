@@ -47,7 +47,16 @@ class ChatViewModel(
     private val unreadStore: UnreadStore,
     private val typingStore: TypingStore,
     private val permissionStore: PermissionStore,
+    private val toasts: ToastManager,
+    private val navigator: ChatNavigator,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** The open channel's guild (-1 for DMs) */
+    val guildId: Long
+        get() = openChannel.value.guildId
+
+    /** A message to jump to once the channel has loaded (from a mention, a link...) */
+    private var pendingJump: Long? = null
+
     /** False in channels where the user can read but not write */
     var canSendMessages by mutableStateOf(true)
         private set
@@ -430,6 +439,10 @@ class ChatViewModel(
                     updateDecorations()
 
                     state = State.Loaded
+                    pendingJump?.let {
+                        pendingJump = null
+                        jumpToMessage(it)
+                    }
                 }
             } catch (t: Throwable) {
                 t.printStackTrace()
@@ -571,6 +584,20 @@ class ChatViewModel(
     init {
         if (openChannel.value.channelId > 0L) {
             load()
+        }
+
+        navigator.pending.collectIn(longLivedScope) { request ->
+            if (request == null) return@collectIn
+            navigator.consume(request)
+            clearBackStack()
+            pendingJump = request.messageId
+            if (request.channelId == channelId && state == State.Loaded) {
+                pendingJump = null
+                request.messageId?.let { jumpToMessage(it) }
+            } else {
+                setOpenChannel(request.guildId, request.channelId)
+                load()
+            }
         }
 
         currentUserStore.observeCurrentUser().collectIn(longLivedScope) { user ->

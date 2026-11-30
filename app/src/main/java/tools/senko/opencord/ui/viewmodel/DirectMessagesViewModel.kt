@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.store.PresenceStore
+import tools.senko.opencord.store.DomainPresence
 import tools.senko.opencord.domain.channel.DomainUnreadState
 import tools.senko.opencord.store.UnreadRules
 import tools.senko.opencord.store.UnreadStore
@@ -19,7 +21,15 @@ class DirectMessagesViewModel(
     privateChannelStore: PrivateChannelStore,
     persistentDataManager: PersistentDataManager,
     unreadStore: UnreadStore,
+    presenceStore: PresenceStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    var presences by mutableStateOf<Map<Long, DomainPresence>>(emptyMap())
+        private set
+
+    /** The other person's presence, for one-to-one DMs */
+    fun presenceOf(channel: DomainPrivateChannel): DomainPresence? =
+        if (channel.isGroup) null else channel.recipients.firstOrNull()?.let { presences[it.id] }
+
     /** Each DM's read state, for its unread look and message count */
     var readStates by mutableStateOf<Map<Long, DomainUnreadState>>(emptyMap())
         private set
@@ -50,5 +60,6 @@ class DirectMessagesViewModel(
         }
 
         unreadStore.states.collectIn(viewModelScope) { readStates = it }
+        presenceStore.presences.collectIn(viewModelScope) { presences = it }
     }
 }

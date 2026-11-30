@@ -238,7 +238,10 @@ fun ChatLoaded(
                                     }
                                 },
                                 avatar = if (item.topMerged) null else { ->
-                                    MessageAvatar(url = message.author.avatarUrl)
+                                    MessageAvatar(
+                                        url = message.author.avatarUrl,
+                                        modifier = Modifier.clickable { profileUserId = message.author.id },
+                                    )
                                 },
                                 author = if (item.topMerged) null else { ->
                                     MessageAuthor(
@@ -246,14 +249,27 @@ fun ChatLoaded(
                                         timestamp = message.formattedTimestamp,
                                         isEdited = message.isEdited,
                                         isBot = message.author.bot,
-                                        onAuthorClick = { onUsernameClicked?.invoke(message.author.id) },
+                                        onAuthorClick = {
+                                            onUsernameClicked?.invoke(message.author.id)
+                                            profileUserId = message.author.id
+                                        },
                                     )
                                 },
-                                content = if (!SHOW_MEDIA_LINKS && message.isOnlyMediaLink) null else {
-                                    message.contentRendered.ifNotEmptyComposable {
-                                        MessageContent(
-                                            text = message.contentRendered,
-                                        )
+                                content = run {
+                                    val showText = message.contentRendered.isNotEmpty() &&
+                                        (SHOW_MEDIA_LINKS || !message.isOnlyMediaLink)
+                                    val forward = message.forward
+                                    val poll = message.poll
+                                    if (!showText && forward == null && message.stickers.isEmpty() && poll == null) null
+                                    else { ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (showText) MessageContent(text = message.contentRendered)
+                                            if (forward != null) MessageForward(forward, message.forwardRendered)
+                                            if (message.stickers.isNotEmpty()) MessageStickers(message.stickers)
+                                            if (poll != null) {
+                                                MessagePoll(poll, onVote = { viewModel.votePoll(message.id, it) })
+                                            }
+                                        }
                                     }
                                 },
                                 embeds = message.embeds.ifNotEmptyComposable { embeds ->

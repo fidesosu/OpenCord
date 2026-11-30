@@ -25,11 +25,13 @@ import tools.senko.opencord.ui.navigation.back
 import tools.senko.opencord.ui.screens.Settings
 import tools.senko.opencord.ui.screens.home.HomeScreen
 import tools.senko.opencord.ui.screens.mentions.MentionsScreen
+import tools.senko.opencord.ui.screens.friends.FriendsScreen
 import tools.senko.opencord.ui.screens.pins.PinsScreen
 import tools.senko.opencord.ui.theme.OpenCordTheme
 import tools.senko.opencord.ui.util.SystemBarsControl
 import dev.olshevski.navigation.reimagined.AnimatedNavHost
 import dev.olshevski.navigation.reimagined.navigate
+import dev.olshevski.navigation.reimagined.replaceAll
 import dev.olshevski.navigation.reimagined.rememberNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -99,7 +101,7 @@ class AppActivity : ComponentActivity() {
                             onPinsClick = { nav.navigate(AppDestination.Pins(data = it)) },
                             onSettingsClick = { nav.navigate(AppDestination.Settings) },
                             onMentionsClick = { nav.navigate(AppDestination.Mentions) },
-                            onFriendsClick = { /* TODO */ },
+                            onFriendsClick = { nav.navigate(AppDestination.Friends) },
                             onSearchClick = { /* TODO */ },
                         )
 
@@ -110,11 +112,20 @@ class AppActivity : ComponentActivity() {
                             onBackClick = { nav.back(this@AppActivity) },
                         )
 
+                        AppDestination.Friends -> FriendsScreen(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onBackClick = { nav.back(this@AppActivity) },
+                            onOpenChat = { nav.replaceAll(AppDestination.Main) },
+                        )
+
                         AppDestination.Mentions -> MentionsScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .imePadding(),
                             onBackClick = { nav.back(this@AppActivity) },
+                            onOpenChat = { nav.replaceAll(AppDestination.Main) },
                         )
 
                         is AppDestination.Pins -> PinsScreen(

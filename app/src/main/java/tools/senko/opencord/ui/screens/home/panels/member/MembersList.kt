@@ -1,5 +1,11 @@
 package tools.senko.opencord.ui.screens.home.panels.member
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import tools.senko.opencord.ui.screens.profile.UserProfileSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,8 +34,14 @@ import tools.senko.opencord.ui.viewmodel.MembersViewModel
 fun MembersList(
     viewModel: MembersViewModel,
     modifier: Modifier = Modifier,
+    /** The guild the list is for, so profiles show roles there (null in DMs) */
+    guildId: Long? = null,
 ) {
     val listState = rememberLazyListState()
+    var profileUserId by remember { mutableStateOf<Long?>(null) }
+    profileUserId?.let { userId ->
+        UserProfileSheet(userId = userId, guildId = guildId, onDismiss = { profileUserId = null })
+    }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex + listState.layoutInfo.visibleItemsInfo.size }
@@ -74,7 +86,7 @@ fun MembersList(
             ) { index ->
                 when (val row = viewModel.rows[index]) {
                     is MemberListRow.Group -> MemberGroupHeader(row)
-                    is MemberListRow.Member -> MemberItem(row)
+                    is MemberListRow.Member -> MemberItem(row, onClick = { profileUserId = row.user.id })
                     null -> MemberPlaceholder()
                 }
             }
@@ -94,11 +106,12 @@ private fun MemberGroupHeader(group: MemberListRow.Group) {
 }
 
 @Composable
-private fun MemberItem(member: MemberListRow.Member) {
+private fun MemberItem(member: MemberListRow.Member, onClick: () -> Unit) {
     val offline = member.presenceKnown && member.status == null
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

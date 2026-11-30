@@ -12,6 +12,8 @@ import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.manager.ToastManager
 import tools.senko.opencord.rest.service.DiscordApiService
 import tools.senko.opencord.store.GuildStore
+import tools.senko.opencord.store.ChatNavigator
+import tools.senko.opencord.store.PermissionStore
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -22,7 +24,14 @@ class MentionsViewModel(
     guilds: GuildStore,
     private val toasts: ToastManager,
     private val api: DiscordApiService,
+    private val navigator: ChatNavigator,
+    private val permissions: PermissionStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    fun openMessage(message: DomainMessage) {
+        val guildId = message.guildId ?: permissions.guildOf(message.channelId) ?: ChatNavigator.DIRECT_MESSAGES
+        navigator.open(guildId, message.channelId, message.id)
+    }
+
     var includeRoles by mutableStateOf(true)
         private set
     var includeEveryone by mutableStateOf(true)

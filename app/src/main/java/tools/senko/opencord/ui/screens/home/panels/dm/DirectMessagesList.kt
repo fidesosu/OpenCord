@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.screens.home.panels.dm
 
+import tools.senko.opencord.store.DomainPresence
+import tools.senko.opencord.ui.components.indicator.StatusBadge
+import tools.senko.opencord.ui.screens.profile.activityText
 import tools.senko.opencord.ui.components.indicator.MentionCountBadge
 import tools.senko.opencord.R
 import androidx.compose.ui.res.stringResource
@@ -64,6 +67,7 @@ fun DirectMessagesList(
                         selected = channel.id == viewModel.selectedChannelId,
                         unread = viewModel.isUnread(channel),
                         mentionCount = viewModel.mentionCount(channel),
+                        presence = viewModel.presenceOf(channel),
                         onClick = {
                             viewModel.selectChannel(channel.id)
                             onChannelSelect()
@@ -82,6 +86,7 @@ private fun DirectMessageItem(
     selected: Boolean,
     unread: Boolean,
     mentionCount: Int,
+    presence: DomainPresence?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,6 +105,7 @@ private fun DirectMessageItem(
                 .size(36.dp)
                 .clip(CircleShape)
 
+            Box {
             if (channel.iconUrl != null) {
                 OCImage(
                     url = channel.iconUrl,
@@ -120,6 +126,13 @@ private fun DirectMessageItem(
                     }
                 }
             }
+            presence?.status?.let { status ->
+                StatusBadge(
+                    status = status,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(13.dp),
+                )
+            }
+            }
 
             // Read conversations are muted, like read channels in the channel list
             val emphasized = unread || selected
@@ -138,6 +151,14 @@ private fun DirectMessageItem(
                         text = stringResource(R.string.dms_group_members, channel.recipients.size + 1),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else activityText(presence)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

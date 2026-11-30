@@ -115,3 +115,7 @@ fun EntityUser.toDomain(): DomainUser {
         pronouns = pronouns,
     )
 }
+
+/** When the account was made (from its snowflake id) */
+val DomainUser.createdAt: kotlin.time.Instant
+    get() = kotlin.time.Instant.fromEpochMilliseconds((id shr 22) + 1420070400000L)

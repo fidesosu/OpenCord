@@ -20,6 +20,10 @@ class DiscordCdnServiceImpl : DiscordCdnService {
             return "$BASE/avatars/${userId}/$avatarHash.webp?size=100"
         }
 
+        fun getUserBannerUrl(userId: Long, bannerHash: String): String {
+            return "$BASE/banners/$userId/$bannerHash.webp?size=600"
+        }
+
         fun getGuildIconUrl(guildId: Long, iconHash: String): String {
             return "$BASE/icons/$guildId/$iconHash.webp?size=128"
         }

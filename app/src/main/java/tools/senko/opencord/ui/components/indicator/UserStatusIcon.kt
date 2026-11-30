@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.components.indicator
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.togetherWith
@@ -42,6 +44,25 @@ fun UserStatusIcon(
             painter = painterResource(icon),
             contentDescription = null,
             tint = Color.Unspecified,
+        )
+    }
+}
+
+/** A status dot with a ring in the background color, for the corner of an avatar */
+@Composable
+fun StatusBadge(
+    status: DomainUserStatus,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        modifier = modifier,
+    ) {
+        UserStatusIcon(
+            userStatus = status,
+            isStreaming = false,
+            modifier = Modifier.padding(2.dp),
         )
     }
 }

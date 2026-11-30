@@ -1,0 +1,46 @@
+package tools.senko.opencord.store
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Asks the chat to open a channel (and optionally jump to a message) from anywhere: the
+ * mentions screen, a profile's "Message" button, the friends list, a link.
+ */
+class ChatNavigator {
+    data class Request(
+        /** -1 for DMs */
+        val guildId: Long,
+        val channelId: Long,
+        val messageId: Long? = null,
+    )
+
+    private val _pending = MutableStateFlow<Request?>(null)
+    val pending: StateFlow<Request?> = _pending.asStateFlow()
+
+    fun open(guildId: Long, channelId: Long, messageId: Long? = null) {
+        _pending.value = Request(guildId, channelId, messageId)
+    }
+
+    /** An invite link that was opened, shown in a dialog over the app */
+    private val _invite = MutableStateFlow<String?>(null)
+    val invite: StateFlow<String?> = _invite.asStateFlow()
+
+    fun showInvite(code: String) {
+        _invite.value = code
+    }
+
+    fun dismissInvite() {
+        _invite.value = null
+    }
+
+    /** The chat took the request */
+    fun consume(request: Request) {
+        _pending.compareAndSet(request, null)
+    }
+
+    companion object {
+        const val DIRECT_MESSAGES = -1L
+    }
+}

@@ -11,6 +11,21 @@ val storeModule = module {
     singleOf(::MessageStoreImpl) { createdAtStart() } bind MessageStore::class
     singleOf(::LastMessageStoreImpl) { createdAtStart() } bind LastMessageStore::class
     singleOf(::ChannelStoreImpl) { createdAtStart() } bind ChannelStore::class
+    singleOf(::PresenceStoreImpl) { createdAtStart() } bind PresenceStore::class
+    single { ChatNavigator() }
+    singleOf(::GuildSettingsStoreImpl) { createdAtStart() } bind GuildSettingsStore::class
+    single {
+        tools.senko.opencord.notifications.NotificationPrefs(
+            androidContext().getSharedPreferences("notifications", android.content.Context.MODE_PRIVATE),
+        )
+    }
+    single(createdAtStart = true) {
+        tools.senko.opencord.notifications.MessageNotifier(
+            androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
+        )
+    }
+    singleOf(::EmojiStoreImpl) { createdAtStart() } bind EmojiStore::class
+    singleOf(::RelationshipStoreImpl) { createdAtStart() } bind RelationshipStore::class
     singleOf(::GuildStoreImpl) { createdAtStart() } bind GuildStore::class
     singleOf(::UserSettingsStoreImpl) { createdAtStart() } bind UserSettingsStore::class
     singleOf(::CurrentUserStoreImpl) { createdAtStart() } bind CurrentUserStore::class

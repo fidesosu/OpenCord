@@ -189,6 +189,7 @@ fun HomeScreen(
             ) {
                 MembersList(
                     viewModel = membersViewModel,
+                    guildId = chatViewModel.guildId.takeIf { it > 0 },
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),

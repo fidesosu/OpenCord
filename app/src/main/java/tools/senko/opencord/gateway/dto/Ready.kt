@@ -1,5 +1,6 @@
 package tools.senko.opencord.gateway.dto
 
+import kotlinx.serialization.json.JsonElement
 import tools.senko.opencord.rest.models.ApiChannel
 import tools.senko.opencord.rest.models.ApiGuild
 import tools.senko.opencord.rest.models.ApiMemberRoles
@@ -43,6 +44,20 @@ data class Ready(
 
     @SerialName("read_state")
     val readState: ReadState,
+
+    /**
+     * Kept as raw JSON and read item by item (see [presences]), so that an odd presence or
+     * relationship can't make all of READY fail to decode
+     */
+    @SerialName("merged_presences")
+    val mergedPresencesJson: JsonElement? = null,
+
+    @SerialName("relationships")
+    val relationshipsJson: JsonElement? = null,
+
+    /** Per-guild notification settings, read by GuildSettingsStore */
+    @SerialName("user_guild_settings")
+    val userGuildSettingsJson: JsonElement? = null,
 
     @SerialName("auth_token")
     val newAuthToken: String? = null,

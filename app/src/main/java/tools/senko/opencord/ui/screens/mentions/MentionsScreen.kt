@@ -52,6 +52,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun MentionsScreen(
     onBackClick: () -> Unit,
+    /** A message was picked: go to the chat, which jumps to it */
+    onOpenChat: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MentionsViewModel = koinViewModel(),
 ) {
@@ -244,6 +246,10 @@ fun MentionsScreen(
                             if (message != null) {
                                 MentionsPageMessage(
                                     message = message,
+                                    onClick = {
+                                        viewModel.openMessage(message)
+                                        onOpenChat()
+                                    },
                                     onLongClick = { messageMenuTarget = message.id },
                                     modifier = Modifier.fillParentMaxWidth(),
                                 )
@@ -285,6 +291,7 @@ fun MentionsScreen(
 @Composable
 private fun MentionsPageMessage(
     message: DomainMessage,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -296,6 +303,7 @@ private fun MentionsPageMessage(
                 tonalElevation = 1.dp,
             ) {
                 MessageRegular(
+                    onClick = onClick,
                     onLongClick = onLongClick,
                     modifier = Modifier
                         .fillMaxWidth()
