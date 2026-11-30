@@ -1,5 +1,29 @@
 package tools.senko.opencord.ui.screens.home.panels.chatinput
 
+import tools.senko.opencord.ui.components.OCSize
+import tools.senko.opencord.ui.components.OCImage
+import tools.senko.opencord.manager.PendingAttachment
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +72,7 @@ fun ChatInput(
     viewModel: ChatInputViewModel = koinViewModel(),
 ) {
     val isEmpty by remember { derivedStateOf { viewModel.pendingContent.isEmpty() } }
-    val sendEnabled by remember { derivedStateOf { !isEmpty && viewModel.sendEnabled } }
+    val sendEnabled by remember { derivedStateOf { viewModel.canSend } }
 
     // Replying or editing means typing next, so focus the input and bring up the keyboard
     val focusRequester = remember { FocusRequester() }
@@ -68,6 +92,15 @@ fun ChatInput(
             onToggleMention = viewModel::toggleReplyMention,
         )
 
+        AnimatedVisibility(visible = viewModel.attachments.isNotEmpty() && mode !is ComposerMode.Edit) {
+            AttachmentPreviews(
+                attachments = viewModel.attachments,
+                uploading = viewModel.uploading,
+                onRemove = viewModel::removeAttachment,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -75,6 +108,10 @@ fun ChatInput(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AnimatedVisibility(visible = mode !is ComposerMode.Edit) {
+                AttachButton(onPicked = viewModel::addAttachments)
+            }
+
             OCBasicTextField(
                 modifier = Modifier
                     .weight(1f)
@@ -205,6 +242,140 @@ private fun AnimatedSendButton(
                 imageVector = Icons.Rounded.Send,
                 contentDescription = stringResource(R.string.composer_send),
             )
+        }
+    }
+}
+
+/** Opens the photo picker or the file picker, from a small menu */
+@Composable
+private fun AttachButton(onPicked: (List<Uri>) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
+    ) { uris -> if (uris.isNotEmpty()) onPicked(uris) }
+    val pickFiles = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) onPicked(uris) }
+
+    Box {
+        FilledTonalIconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.composer_attach),
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.composer_attach_media)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_image), contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.composer_attach_files)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_description), contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    pickFiles.launch(arrayOf("*/*"))
+                },
+            )
+        }
+    }
+}
+
+/** The picked files above the input, each removable, with upload progress while sending */
+@Composable
+private fun AttachmentPreviews(
+    attachments: List<PendingAttachment>,
+    uploading: Boolean,
+    onRemove: (PendingAttachment) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(attachments, key = { it.key }) { attachment ->
+            Box(modifier = Modifier.size(80.dp).animateItem()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (attachment.isImage || attachment.isVideo) {
+                        OCImage(
+                            url = attachment.uri.toString(),
+                            size = OCSize(240, 240),
+                            contentScale = ContentScale.Crop,
+                            contentDescription = attachment.filename,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_description),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                text = attachment.filename,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+
+                if (uploading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            progress = { attachment.progress },
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                } else {
+                    // Small remove button in the corner, with a bigger touch target than it looks
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(32.dp)
+                            .clickable(
+                                onClickLabel = stringResource(R.string.composer_remove_attachment, attachment.filename),
+                                onClick = { onRemove(attachment) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                            modifier = Modifier.size(20.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.composer_remove_attachment, attachment.filename),
+                                modifier = Modifier.padding(3.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

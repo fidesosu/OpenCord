@@ -28,6 +28,10 @@ data class MessageBody(
     /** Only sent with replies, to choose whether the replied-to user is pinged */
     @SerialName("allowed_mentions")
     val allowedMentions: AllowedMentionsBody? = null,
+
+    /** Files uploaded beforehand (see AttachmentUploadsBody) */
+    @SerialName("attachments")
+    val attachments: List<MessageAttachmentBody>? = null,
 )
 
 @Serializable

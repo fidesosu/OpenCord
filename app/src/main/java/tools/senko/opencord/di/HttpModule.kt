@@ -1,5 +1,6 @@
 package tools.senko.opencord.di
 
+import io.ktor.client.plugins.HttpTimeout
 import tools.senko.opencord.BuildConfig
 import tools.senko.opencord.manager.AccountCookieManager
 import tools.senko.opencord.manager.AccountManager
@@ -185,6 +186,15 @@ val httpModule = module {
     }
     singleOf(::provideApiClient) {
         qualifier = named("apiHttp")
+    }
+    // Uploads files to the signed cloud storage URLs Discord hands out; deliberately without
+    // Discord's headers (token, super properties), which must never go to another host
+    single(named("uploadHttp")) {
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 10 * 60 * 1000L
+            }
+        }
     }
     singleOf(::provideGatewayClient) {
         qualifier = named("gatewayHttp")

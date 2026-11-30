@@ -1,5 +1,8 @@
 package tools.senko.opencord.di
 
+import org.koin.core.qualifier.named
+import tools.senko.opencord.manager.AttachmentUploaderImpl
+import tools.senko.opencord.manager.AttachmentUploader
 import tools.senko.opencord.manager.AppearanceManagerImpl
 import tools.senko.opencord.manager.AppearanceManager
 import android.content.Context
@@ -31,6 +34,9 @@ val managerModule = module {
 
     single { provideAccountManager(androidContext(), get()) }
     single { providePersistentDataManager(androidContext()) }
+    single<AttachmentUploader> {
+        AttachmentUploaderImpl(androidContext(), get(), get(named("uploadHttp")))
+    }
     single<AppearanceManager> {
         AppearanceManagerImpl(androidContext().getSharedPreferences("appearance", Context.MODE_PRIVATE))
     }

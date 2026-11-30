@@ -68,6 +68,14 @@
     <string name="composer_mention_off">@ OFF</string>
     <string name="composer_mention_toggle">Mention the author</string>
     <string name="composer_send">Send message</string>
+    <string name="composer_attach">Add attachment</string>
+    <string name="composer_attach_media">Photos &amp; videos</string>
+    <string name="composer_attach_files">Files</string>
+    <string name="composer_remove_attachment">Remove %1$s</string>
+    <string name="composer_too_many_files">You can send up to %1$d files at once</string>
+    <string name="composer_error_send">Couldn\'t send the message</string>
+    <string name="composer_error_edit">Couldn\'t edit the message</string>
+    <string name="composer_error_upload">Couldn\'t upload the files</string>
 
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>

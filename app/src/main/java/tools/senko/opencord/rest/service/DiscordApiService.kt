@@ -1,5 +1,10 @@
 package tools.senko.opencord.rest.service
 
+import io.ktor.client.call.body
+import tools.senko.opencord.rest.body.AttachmentUploadsResponse
+import tools.senko.opencord.rest.body.AttachmentUploadsBody
+import tools.senko.opencord.rest.body.AttachmentUploadSlot
+import tools.senko.opencord.rest.body.AttachmentUploadFile
 import tools.senko.opencord.rest.body.MessageEditBody
 
 import tools.senko.opencord.rest.body.AckBody
@@ -46,6 +51,9 @@ interface DiscordApiService {
 
     /** Marks [channelId] read up to [messageId] */
     suspend fun ackMessage(channelId: Long, messageId: Long)
+
+    /** Gets a signed upload URL for each file, to upload them before sending a message */
+    suspend fun requestAttachmentUploads(channelId: Long, files: List<AttachmentUploadFile>): List<AttachmentUploadSlot>
 
     /** Ends this session's token on Discord's side, like the official client does on logout */
     suspend fun logout()
@@ -156,6 +164,19 @@ class DiscordApiServiceImpl(
         withContext(Dispatchers.IO) {
             val url = getTypingUrl(channelId)
             client.post(url)
+        }
+    }
+
+    override suspend fun requestAttachmentUploads(
+        channelId: Long,
+        files: List<AttachmentUploadFile>,
+    ): List<AttachmentUploadSlot> {
+        return withContext(Dispatchers.IO) {
+            val response = client.post("${getChannelUrl(channelId)}/attachments") {
+                setBody(AttachmentUploadsBody(files))
+            }
+            response.expectSuccess()
+            response.body<AttachmentUploadsResponse>().attachments
         }
     }
 
