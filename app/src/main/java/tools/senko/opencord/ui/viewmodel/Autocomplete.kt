@@ -1,0 +1,91 @@
+package tools.senko.opencord.ui.viewmodel
+
+import androidx.compose.runtime.Immutable
+import tools.senko.opencord.domain.channel.DomainChannel
+import tools.senko.opencord.domain.emoji.DomainGuildEmoji
+import tools.senko.opencord.domain.user.DomainUser
+
+/** Something to insert for the word being typed: @user, #channel or :emoji: */
+@Immutable
+sealed interface Suggestion {
+    val key: String
+
+    /** What's put in the input */
+    val display: String
+
+    /** What's sent to Discord in its place */
+    val raw: String
+
+    data class User(val user: DomainUser, val nick: String?) : Suggestion {
+        override val key get() = "u${user.id}"
+        override val display get() = "@${user.username}"
+        override val raw get() = "<@${user.id}>"
+    }
+
+    data class Channel(val channel: DomainChannel) : Suggestion {
+        override val key get() = "c${channel.id}"
+        override val display get() = "#${channel.name}"
+        override val raw get() = "<#${channel.id}>"
+    }
+
+    data class Emoji(val emoji: DomainGuildEmoji) : Suggestion {
+        override val key get() = "e${emoji.id}"
+        override val display get() = ":${emoji.name}:"
+        override val raw get() = "<${if (emoji.animated) "a" else ""}:${emoji.name}:${emoji.id}>"
+    }
+}
+
+/** The word being typed at the end of the input, when it's a mention or emoji trigger */
+data class AutocompleteQuery(val trigger: Char, val text: String, val start: Int)
+
+object Autocomplete {
+    private val TOKEN = Regex("""(?:^|\s)([@#:])([^\s@#:<>]{0,32})$""")
+
+    fun queryAt(text: String): AutocompleteQuery? {
+        val match = TOKEN.find(text) ?: return null
+        val trigger = match.groupValues[1][0]
+        val query = match.groupValues[2]
+        // :e is too short to mean an emoji; "time: 5" isn't one either
+        if (trigger == ':' && query.length < 2) return null
+        return AutocompleteQuery(trigger, query, match.groups[1]!!.range.first)
+    }
+
+    /**
+     * Puts [suggestion] in place of the word being typed, which ends at [cursor].
+     * @return the new text and where the cursor goes
+     */
+    fun apply(text: String, cursor: Int, query: AutocompleteQuery, suggestion: Suggestion): Pair<String, Int> {
+        val inserted = suggestion.display + " "
+        val after = text.substring(cursor.coerceIn(0, text.length)).removePrefix(" ")
+        return (text.substring(0, query.start) + inserted + after) to (query.start + inserted.length)
+    }
+
+    /**
+     * Turns what the user sees (@name, #channel, :emoji:) into Discord's syntax for the
+     * suggestions they picked. Longer names first, so "@ann" doesn't eat "@anna".
+     */
+    fun expand(text: String, picked: Collection<Suggestion>): String {
+        var result = text
+        for (suggestion in picked.sortedByDescending { it.display.length }) {
+            val pattern = Regex(Regex.escape(suggestion.display) + """(?=$|[\s.,!?;)\]])""")
+            result = pattern.replace(result) { suggestion.raw }
+        }
+        return result
+    }
+
+    /** Best matches first: names starting with the query, then containing it */
+    fun <T> rank(items: List<T>, query: String, names: (T) -> List<String>): List<T> {
+        if (query.isEmpty()) return items
+        val q = query.lowercase()
+        fun score(item: T): Int {
+            val all = names(item).map { it.lowercase() }
+            return when {
+                all.any { it == q } -> 0
+                all.any { it.startsWith(q) } -> 1
+                all.any { it.contains(q) } -> 2
+                else -> 3
+            }
+        }
+        return items.map { it to score(it) }.filter { it.second < 3 }.sortedBy { it.second }.map { it.first }
+    }
+}

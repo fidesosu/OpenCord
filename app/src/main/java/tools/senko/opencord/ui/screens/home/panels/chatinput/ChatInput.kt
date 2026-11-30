@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.chatinput
 
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.manager.PendingAttachment
@@ -86,6 +88,14 @@ fun ChatInput(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
+        AnimatedVisibility(visible = viewModel.suggestions.isNotEmpty()) {
+            SuggestionList(
+                suggestions = viewModel.suggestions,
+                onPick = viewModel::pickSuggestion,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+
         ComposerModeBanner(
             mode = mode,
             onCancel = viewModel::cancelMode,
@@ -112,12 +122,24 @@ fun ChatInput(
                 AttachButton(onPicked = viewModel::addAttachments)
             }
 
+            // The text lives in the view model; the cursor here, moved when the view model
+            // changes the text (a suggestion picked, an edit started, the message sent)
+            var field by remember { mutableStateOf(TextFieldValue(viewModel.pendingContent)) }
+            val content = viewModel.pendingContent
+            if (field.text != content) {
+                val cursor = viewModel.cursorRequest ?: content.length
+                field = TextFieldValue(content, TextRange(cursor.coerceIn(0, content.length)))
+                viewModel.consumeCursorRequest()
+            }
             OCBasicTextField(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester),
-                value = viewModel.pendingContent,
-                onValueChange = viewModel::setPendingMessage,
+                value = field,
+                onValueChange = {
+                    field = it
+                    viewModel.setPendingMessage(it.text, it.selection.end)
+                },
                 maxLines = 7,
                 decorationBox = { innerTextField ->
                     InputInnerTextField(

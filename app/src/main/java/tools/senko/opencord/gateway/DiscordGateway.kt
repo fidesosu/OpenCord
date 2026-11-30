@@ -61,9 +61,15 @@ interface DiscordGateway : CoroutineScope {
 
     suspend fun requestGuildMembers(guildId: Long)
 
+    /** Asks for up to [limit] members whose name starts with [query]; they come as member chunks */
+    suspend fun searchGuildMembers(guildId: Long, query: String, limit: Int = 10)
+
     /** Asks for the member list of [guildId] as seen from [channelId], in [ranges] of list positions */
     suspend fun subscribeToMemberList(guildId: Long, channelId: Long, ranges: List<IntRange>)
     suspend fun updatePresence(presence: UpdatePresence)
+
+    /** Logs an exception thrown by an [onEvent] or [scheduleOnConnection] handler */
+    fun reportHandlerError(handler: String, t: Throwable)
 }
 
 class DiscordGatewayImpl(
@@ -397,6 +403,17 @@ class DiscordGatewayImpl(
             opCode = OpCode.RequestGuildMembers,
             data = RequestGuildMembers(
                 guildId = ApiSnowflake(guildId),
+            ),
+        )
+    }
+
+    override suspend fun searchGuildMembers(guildId: Long, query: String, limit: Int) {
+        sendPayload(
+            opCode = OpCode.RequestGuildMembers,
+            data = RequestGuildMembers(
+                guildId = ApiSnowflake(guildId),
+                query = query,
+                limit = limit,
             ),
         )
     }

@@ -1,5 +1,23 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.store.MemberListStore
+import tools.senko.opencord.store.MemberListRow
+import tools.senko.opencord.store.ChannelStore
+import tools.senko.opencord.store.PrivateChannelStore
+import tools.senko.opencord.store.EmojiStore
+import tools.senko.opencord.store.RelationshipStore
+import tools.senko.opencord.store.DomainRelationship
+import tools.senko.opencord.gateway.DiscordGateway
+import tools.senko.opencord.gateway.event.GuildMemberChunkEvent
+import tools.senko.opencord.domain.user.toDomain
+import tools.senko.opencord.domain.channel.DomainTextChannel
+import tools.senko.opencord.domain.channel.DomainAnnouncementChannel
+import tools.senko.opencord.domain.channel.DomainForumChannel
+import tools.senko.opencord.domain.channel.DomainVoiceChannel
+import tools.senko.opencord.domain.channel.DomainThreadChannel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
 import tools.senko.opencord.util.Logger
 import tools.senko.opencord.manager.PendingAttachment
 import tools.senko.opencord.manager.AttachmentUploader
@@ -29,7 +47,108 @@ class ChatInputViewModel(
     private val uploader: AttachmentUploader,
     private val logger: Logger,
     persistentDataManager: PersistentDataManager,
+    private val memberListStore: MemberListStore,
+    private val channelStore: ChannelStore,
+    private val privateChannelStore: PrivateChannelStore,
+    private val emojiStore: EmojiStore,
+    private val relationshipStore: RelationshipStore,
+    private val gateway: DiscordGateway,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** What can be put in place of the @name, #channel or :emoji: being typed */
+    var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
+        private set
+
+    private var query: AutocompleteQuery? = null
+
+    /** Suggestions picked for this message, turned into Discord's syntax when it's sent */
+    private val picked = mutableMapOf<String, Suggestion>()
+
+    /** Members found by searching the guild (beyond the ones in the member list) */
+    private val searchedMembers = mutableMapOf<Long, Suggestion.User>()
+    private var searchJob: Job? = null
+
+    /** Where the input's cursor is, from the last edit */
+    private var cursor = 0
+
+    /** Set when the text changes from here (a suggestion picked); the input moves its cursor there */
+    var cursorRequest by mutableStateOf<Int?>(null)
+        private set
+
+    fun consumeCursorRequest() {
+        cursorRequest = null
+    }
+
+    fun pickSuggestion(suggestion: Suggestion) {
+        val current = query ?: return
+        picked[suggestion.display] = suggestion
+        val (text, newCursor) = Autocomplete.apply(pendingContent, cursor, current, suggestion)
+        pendingContent = text
+        cursor = newCursor
+        cursorRequest = newCursor
+        suggestions = emptyList()
+        query = null
+    }
+
+    private fun updateSuggestions(text: String) {
+        val newQuery = Autocomplete.queryAt(text.substring(0, cursor.coerceIn(0, text.length)))
+        query = newQuery
+        if (newQuery == null) {
+            suggestions = emptyList()
+            return
+        }
+        val open = openChannel.value
+        val guildId = open.guildId.takeIf { it > 0 }
+        viewModelScope.launch {
+            suggestions = when (newQuery.trigger) {
+                '@' -> userSuggestions(newQuery.text, guildId, open.channelId)
+                '#' -> if (guildId == null) emptyList() else channelSuggestions(newQuery.text, guildId)
+                else -> emojiSuggestions(newQuery.text, guildId)
+            }.take(MAX_SUGGESTIONS)
+        }
+        if (newQuery.trigger == '@' && guildId != null && newQuery.text.isNotEmpty()) {
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch {
+                delay(SEARCH_DELAY_MS)
+                runCatching { gateway.searchGuildMembers(guildId, newQuery.text) }
+            }
+        }
+    }
+
+    private fun userSuggestions(text: String, guildId: Long?, channelId: Long): List<Suggestion> {
+        val candidates = linkedMapOf<Long, Suggestion.User>()
+        if (guildId == null) {
+            privateChannelStore.getChannel(channelId)?.recipients?.forEach {
+                candidates[it.id] = Suggestion.User(it, null)
+            }
+        } else {
+            memberListStore.state.value?.rows?.values?.forEach { row ->
+                if (row is MemberListRow.Member) candidates[row.user.id] = Suggestion.User(row.user, row.nick)
+            }
+            searchedMembers.values.forEach { candidates.putIfAbsent(it.user.id, it) }
+        }
+        relationshipStore.relationships.value.values
+            .filter { it.type == DomainRelationship.Type.Friend && guildId == null }
+            .forEach { candidates.putIfAbsent(it.user.id, Suggestion.User(it.user, null)) }
+        return Autocomplete.rank(candidates.values.toList(), text) {
+            listOfNotNull(it.user.username, it.user.globalName, it.nick)
+        }
+    }
+
+    private suspend fun channelSuggestions(text: String, guildId: Long): List<Suggestion> {
+        val channels = channelStore.fetchChannels(guildId).filter {
+            it is DomainTextChannel || it is DomainAnnouncementChannel || it is DomainForumChannel ||
+                it is DomainVoiceChannel || (it is DomainThreadChannel && !it.archived)
+        }
+        return Autocomplete.rank(channels, text) { listOf(it.name) }.map { Suggestion.Channel(it) }
+    }
+
+    private fun emojiSuggestions(text: String, guildId: Long?): List<Suggestion> {
+        val all = emojiStore.emojis.value
+        // The open guild's first, then the rest (others need Nitro, but are still shown)
+        val emojis = all[guildId].orEmpty() + all.filterKeys { it != guildId }.values.flatten()
+        return Autocomplete.rank(emojis, text) { listOfNotNull(it.name) }.map { Suggestion.Emoji(it) }
+    }
+
     /** Files to send with the next message */
     val attachments = mutableStateListOf<PendingAttachment>()
 
@@ -66,8 +185,10 @@ class ChatInputViewModel(
     /** The draft from before an edit started, put back when the edit ends */
     private var draftBeforeEdit: String? = null
 
-    fun setPendingMessage(content: String) {
+    fun setPendingMessage(content: String, cursor: Int = content.length) {
         pendingContent = content
+        this.cursor = cursor
+        updateSuggestions(content)
         if (mode !is ComposerMode.Edit) startTyping()
     }
 
@@ -81,7 +202,9 @@ class ChatInputViewModel(
     }
 
     fun sendMessage() {
-        val content = pendingContent
+        val content = Autocomplete.expand(pendingContent, picked.values)
+        picked.clear()
+        suggestions = emptyList()
         val currentMode = mode
         val files = if (currentMode is ComposerMode.Edit) emptyList() else attachments.toList()
         if (content.isBlank() && files.isEmpty()) return
@@ -151,6 +274,16 @@ class ChatInputViewModel(
     }
 
     init {
+        gateway.events.filterIsInstance<GuildMemberChunkEvent>().collectIn(viewModelScope) { event ->
+            if (event.data.guildId.value != openChannel.value.guildId) return@collectIn
+            for (member in event.data.members) {
+                val user = member.user?.toDomain() ?: continue
+                searchedMembers[user.id] = Suggestion.User(user, member.nick)
+            }
+            // Show what was found for the word still being typed
+            pendingContent.let { if (query?.trigger == '@') updateSuggestions(it) }
+        }
+
         composer.mode.collectIn(viewModelScope) { newMode ->
             val oldMode = mode
             mode = newMode
@@ -170,6 +303,9 @@ class ChatInputViewModel(
 }
 
 private class UploadFailed(cause: Throwable) : Exception(cause)
+
+private const val MAX_SUGGESTIONS = 8
+private const val SEARCH_DELAY_MS = 300L
 
 /** Discord's limit on files per message */
 private const val MAX_ATTACHMENTS = 10
