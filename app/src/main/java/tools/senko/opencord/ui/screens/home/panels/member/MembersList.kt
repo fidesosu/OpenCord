@@ -60,7 +60,18 @@ fun MembersList(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
-            items(count = viewModel.size) { index ->
+            // Rows are positions in Discord's synced list, so they keep positional keys;
+            // the content type still lets headers and members reuse their own layouts
+            items(
+                count = viewModel.size,
+                contentType = { index ->
+                    when (viewModel.rows[index]) {
+                        is MemberListRow.Group -> 0
+                        is MemberListRow.Member -> 1
+                        null -> 2
+                    }
+                },
+            ) { index ->
                 when (val row = viewModel.rows[index]) {
                     is MemberListRow.Group -> MemberGroupHeader(row)
                     is MemberListRow.Member -> MemberItem(row)

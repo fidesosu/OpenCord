@@ -55,4 +55,7 @@ interface ReactionsDao {
     // --------------- Queries ---------------
     @Query("SELECT * FROM reactions WHERE message_id = :messageId AND count > 0")
     fun getReactions(messageId: Long): List<EntityReaction>
+
+    @Query("SELECT * FROM reactions WHERE message_id IN (:messageIds) AND count > 0")
+    fun getReactionsForMessages(messageIds: List<Long>): List<EntityReaction>
 }

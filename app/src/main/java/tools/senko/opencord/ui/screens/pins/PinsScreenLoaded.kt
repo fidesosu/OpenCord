@@ -64,7 +64,7 @@ fun PinsScreenLoaded(
             ),
         ),
     ) {
-        items(pins) { message ->
+        items(pins, key = { it.id }, contentType = { it::class }) { message ->
             when (message) {
                 is DomainMessageRegular -> {
                     Surface(

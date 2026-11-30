@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import tools.senko.opencord.domain.message.DomainMessageMemberJoin
-import tools.senko.opencord.domain.message.DomainMessageUnknown
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import kotlinx.coroutines.launch
 import tools.senko.opencord.util.Timestamp
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -147,26 +145,14 @@ fun ChatLoaded(
             // Room for the typing indicator, which is drawn over the bottom of the list
             contentPadding = PaddingValues(bottom = TYPING_INDICATOR_HEIGHT),
         ) {
-            itemsIndexed(
+            items(
                 items = viewModel.sortedMessages,
-                key = { _, item -> item.message.id },
-                contentType = { _, item -> item.message::class },
-            ) { index, item ->
-                // Messages of unknown types aren't shown, so separators skip over them
-                val shown = item.message !is DomainMessageUnknown
-                val older = (index + 1 until viewModel.sortedMessages.size)
-                    .firstNotNullOfOrNull { i ->
-                        viewModel.sortedMessages[i].message.takeIf { it !is DomainMessageUnknown }
-                    }
-                val lastRead = viewModel.lastReadAtOpen
-                val showDay = shown && if (older == null) viewModel.reachedStart
-                    else !Timestamp.isSameDay(older.timestamp, item.message.timestamp)
-                val showNew = shown && lastRead != null && item.message.id > lastRead &&
-                    (older == null || older.id <= lastRead)
-
+                key = { item -> item.message.id },
+                contentType = { item -> item.message::class },
+            ) { item ->
                 Column {
-                    if (showDay) ChatDaySeparator(Timestamp.getDayLabel(item.message.timestamp))
-                    if (showNew) ChatNewMessagesDivider()
+                    if (item.showDaySeparator) ChatDaySeparator(Timestamp.getDayLabel(item.message.timestamp))
+                    if (item.isFirstUnread) ChatNewMessagesDivider()
                     when (val message = item.message) {
                         is DomainMessageRegular -> {
                             val messageReactions by remember(item) {

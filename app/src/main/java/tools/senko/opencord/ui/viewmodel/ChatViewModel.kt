@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.domain.message.DomainMessageUnknown
 import tools.senko.opencord.util.Timestamp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -66,6 +67,12 @@ class ChatViewModel(
         var topMerged by mutableStateOf(topMerged)
         var bottomMerged by mutableStateOf(false)
         var message by mutableStateOf(message)
+        /** A day separator goes above this message (see [updateDecorations]) */
+        var showDaySeparator by mutableStateOf(false)
+
+        /** The "new messages" divider goes above this message */
+        var isFirstUnread by mutableStateOf(false)
+
         var reactions = mutableStateMapOf<DomainEmojiIdentifier, ReactionState>()
             .apply { reactions?.let { putAll(it.map { r -> r.emoji.identifier to r }) } }
 
@@ -123,8 +130,9 @@ class ChatViewModel(
 
     /** Builds list items (newest first) with their reactions and merge state */
     private fun buildItems(messagesNewestFirst: List<DomainMessage>): List<MessageItem> {
+        val reactionsByMessage = reactionStore.getReactions(messagesNewestFirst.map { it.id })
         val items = messagesNewestFirst.map {
-            val reactions = reactionStore.getReactions(it.id).mapIndexed { i, reaction ->
+            val reactions = reactionsByMessage[it.id].orEmpty().mapIndexed { i, reaction ->
                 ReactionState(
                     reactionOrder = i.toLong(),
                     emoji = reaction.emoji,
@@ -172,8 +180,10 @@ class ChatViewModel(
                 sortedMessages.lastOrNull()?.topMerged = canMerge
                 newest.bottomMerged = canMerge
             }
+            val boundary = sortedMessages.size - 1
             sortedMessages.addAll(items)
             reachedStart = messages.size < PAGE_SIZE
+            updateDecorations(boundary.coerceAtLeast(0) until sortedMessages.size)
             return items.isNotEmpty()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -220,6 +230,33 @@ class ChatViewModel(
 
     private fun getMessageIndexLinear(messageId: Long): Int? =
         getMessageItemIndex(messageId)
+
+    /**
+     * Works out the separators above the items at [indices] from their older neighbors.
+     * Done here rather than in each list item, so an item doesn't read the whole list
+     * (and recompose whenever any message is added).
+     */
+    private fun updateDecorations(indices: IntRange = sortedMessages.indices) {
+        val lastRead = lastReadAtOpen
+        for (i in indices) {
+            val item = sortedMessages.getOrNull(i) ?: continue
+            val message = item.message
+            // Messages of unknown types aren't shown, so separators skip over them
+            val shown = message !is DomainMessageUnknown
+            var older: DomainMessage? = null
+            for (j in i + 1 until sortedMessages.size) {
+                val candidate = sortedMessages[j].message
+                if (candidate !is DomainMessageUnknown) {
+                    older = candidate
+                    break
+                }
+            }
+            item.showDaySeparator = shown && if (older == null) reachedStart
+                else !Timestamp.isSameDay(older.timestamp, message.timestamp)
+            item.isFirstUnread = shown && lastRead != null && message.id > lastRead &&
+                (older == null || older.id <= lastRead)
+        }
+    }
 
     private fun getMessageItemIndex(messageId: Long): Int? {
         return sortedMessages
@@ -271,6 +308,7 @@ class ChatViewModel(
 
                     sortedMessages.clear()
                     sortedMessages.addAll(messageItems)
+                    updateDecorations()
 
                     state = State.Loaded
                 }
@@ -291,6 +329,7 @@ class ChatViewModel(
 
                     sortedMessages.getOrNull(0)?.bottomMerged = canMerge
                     sortedMessages.add(0, MessageItem(msg, topMerged = canMerge))
+                    updateDecorations(0..0)
                 },
                 onUpdate = { msg ->
                     val i = getMessageItemIndex(msg.id)
@@ -315,6 +354,7 @@ class ChatViewModel(
                     topMessage?.bottomMerged = canMerge
                     bottomMessage?.topMerged = canMerge
                     sortedMessages.removeAt(i)
+                    updateDecorations((i - 1).coerceAtLeast(0)..i)
                 },
             )
         }

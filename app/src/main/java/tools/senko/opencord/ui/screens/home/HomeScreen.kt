@@ -62,6 +62,11 @@ fun HomeScreen(
     val channelsListState = rememberLazyListState()
     val panelState = rememberSwipePanelsState()
 
+    // Nothing open yet (e.g. right after logging in): start in the drawer to pick something
+    LaunchedEffect(Unit) {
+        if (chatViewModel.state == ChatViewModel.State.Unselected) panelState.openStart()
+    }
+
     BackHandler(enabled = panelState.currentValue != SwipePanelsValue.Center) {
         panelState.close()
     }

@@ -55,6 +55,8 @@ fun Chat(
                     }
                 },
                 actions = {
+                    // Pins and members belong to a channel
+                    if (viewModel.state == ChatViewModel.State.Unselected) return@TopAppBar
                     IconButton(onClick = onPinsButtonClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_pin),

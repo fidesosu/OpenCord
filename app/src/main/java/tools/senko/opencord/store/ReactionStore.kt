@@ -44,6 +44,9 @@ interface ReactionStore {
      * Returns reactions ordered by the index received and/or time from gateway
      */
     fun getReactions(messageId: Long): List<DomainReaction>
+
+    /** [getReactions] for many messages in one query, by message id */
+    fun getReactions(messageIds: List<Long>): Map<Long, List<DomainReaction>>
 }
 
 class ReactionStoreImpl(
@@ -61,6 +64,15 @@ class ReactionStoreImpl(
                 onDelete = { it.channelId == channelId },
             )
         }
+    }
+
+    override fun getReactions(messageIds: List<Long>): Map<Long, List<DomainReaction>> {
+        if (messageIds.isEmpty()) return emptyMap()
+        // SQLite limits bound parameters (999 on old versions), so query in chunks
+        return messageIds.chunked(500)
+            .flatMap { cache.reactions().getReactionsForMessages(it) }
+            .groupBy { it.messageId }
+            .mapValues { (_, reactions) -> reactions.sortedBy { it.reactionCreated }.map { it.toDomain() } }
     }
 
     override fun getReactions(messageId: Long): List<DomainReaction> {
