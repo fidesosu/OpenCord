@@ -62,11 +62,12 @@ val httpModule = module {
     fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installRetry() {
         install(HttpRequestRetry) {
             maxRetries = 5
-            retryIf { _, res -> res.status.value in (500 until 600) }
+            // 429: rate limited; Discord says how long to wait in Retry-After
+            retryIf { _, res -> res.status.value == 429 || res.status.value in (500 until 600) }
             retryOnExceptionIf { _, error ->
                 error is HttpRequestTimeoutException
             }
-            delayMillis { retryCount ->
+            delayMillis(respectRetryAfterHeader = true) { retryCount ->
                 retryCount * 2000L
             }
         }

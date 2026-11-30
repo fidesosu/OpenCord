@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -130,6 +131,9 @@ fun Chat(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
+            Box(Modifier.padding(top = paddingValues.calculateTopPadding()).zIndex(1f)) {
+                ConnectionBanner()
+            }
             when (viewModel.state) {
                 is ChatViewModel.State.Unselected -> {
                     ChatUnselected(
