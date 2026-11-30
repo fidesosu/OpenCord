@@ -20,6 +20,7 @@ fun GuildsList(
             GuildsListLoaded(
                 items = viewModel.listItems,
                 modifier = modifier,
+                directMessagesMentions = viewModel.directMessagesMentions,
                 onGuildSelect = {
                     viewModel.selectGuild(it)
                     onGuildSelect()

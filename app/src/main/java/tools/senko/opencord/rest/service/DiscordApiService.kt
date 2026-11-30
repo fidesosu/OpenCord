@@ -2,6 +2,7 @@ package tools.senko.opencord.rest.service
 
 import tools.senko.opencord.rest.body.MessageEditBody
 
+import tools.senko.opencord.rest.body.AckBody
 import tools.senko.opencord.rest.body.LogoutBody
 
 import tools.senko.opencord.BuildConfig
@@ -42,6 +43,9 @@ interface DiscordApiService {
 
     suspend fun updateUserSettings(settings: ApiUserSettingsPartial): ApiUserSettings
     suspend fun startTyping(channelId: Long)
+
+    /** Marks [channelId] read up to [messageId] */
+    suspend fun ackMessage(channelId: Long, messageId: Long)
 
     /** Ends this session's token on Discord's side, like the official client does on logout */
     suspend fun logout()
@@ -152,6 +156,14 @@ class DiscordApiServiceImpl(
         withContext(Dispatchers.IO) {
             val url = getTypingUrl(channelId)
             client.post(url)
+        }
+    }
+
+    override suspend fun ackMessage(channelId: Long, messageId: Long) {
+        withContext(Dispatchers.IO) {
+            client.post("${getChannelMessageUrl(channelId, messageId)}/ack") {
+                setBody(AckBody.now())
+            }
         }
     }
 

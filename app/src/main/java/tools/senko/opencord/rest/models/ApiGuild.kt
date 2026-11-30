@@ -28,4 +28,37 @@ data class ApiGuild(
 
     @SerialName("roles")
     val roles: List<ApiRole>? = null,
+
+    @SerialName("owner_id")
+    val ownerId: ApiSnowflake? = null,
+
+    /** GUILD_CREATE: includes at least the current user's member */
+    @SerialName("members")
+    val members: List<ApiMemberRoles>? = null,
+)
+
+/** Just the parts of a member needed for permissions */
+@Serializable
+data class ApiMemberRoles(
+    @SerialName("user")
+    val user: ApiMemberUserId? = null,
+
+    /** READY's merged_members give the id directly */
+    @SerialName("user_id")
+    val userId: ApiSnowflake? = null,
+
+    @SerialName("roles")
+    val roles: List<ApiSnowflake> = emptyList(),
+
+    /** ISO 8601 */
+    @SerialName("joined_at")
+    val joinedAt: String? = null,
+) {
+    val id: Long? get() = userId?.value ?: user?.id?.value
+}
+
+@Serializable
+data class ApiMemberUserId(
+    @SerialName("id")
+    val id: ApiSnowflake,
 )

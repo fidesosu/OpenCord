@@ -2,6 +2,7 @@ package tools.senko.opencord.gateway.dto
 
 import tools.senko.opencord.rest.models.ApiChannel
 import tools.senko.opencord.rest.models.ApiGuild
+import tools.senko.opencord.rest.models.ApiMemberRoles
 import tools.senko.opencord.rest.models.user.ApiUser
 import tools.senko.opencord.rest.models.user.settings.ApiUserSettings
 import kotlin.time.Instant
@@ -35,6 +36,10 @@ data class Ready(
 
     @SerialName("user_settings")
     val userSettings: ApiUserSettings,
+
+    /** The current user's member in each guild, in the same order as [guilds] */
+    @SerialName("merged_members")
+    val mergedMembers: List<List<ApiMemberRoles>> = emptyList(),
 
     @SerialName("read_state")
     val readState: ReadState,

@@ -1,5 +1,9 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import tools.senko.opencord.ui.components.attachment.AttachmentVideoPreview
 
 import tools.senko.opencord.ui.screens.media.ViewerMedia
@@ -73,6 +77,19 @@ fun ChatLoaded(
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == messageCount }
         if (wasAtBottom || listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
+        }
+    }
+
+    // Mark the channel read while its newest message is on screen and the app is in front
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val atBottom = listState.firstVisibleItemIndex == 0
+                if (atBottom) viewModel.sortedMessages.firstOrNull()?.message?.id else null
+            }.collect { newestId ->
+                if (newestId != null) viewModel.markRead()
+            }
         }
     }
 

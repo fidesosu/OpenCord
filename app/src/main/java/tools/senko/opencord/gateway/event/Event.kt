@@ -121,6 +121,21 @@ class EventDeserializationStrategy(
                     data = decoder.decodeSerializableValue(JsonObject.serializer()),
                 )
             }
+            EventName.GuildRoleCreate -> GuildRoleCreateEvent(
+                data = decoder.decodeSerializableValue(GuildRoleData.serializer()),
+            )
+            EventName.GuildRoleUpdate -> GuildRoleUpdateEvent(
+                data = decoder.decodeSerializableValue(GuildRoleData.serializer()),
+            )
+            EventName.GuildRoleDelete -> GuildRoleDeleteEvent(
+                data = decoder.decodeSerializableValue(GuildRoleDeleteData.serializer()),
+            )
+            EventName.GuildMemberUpdate -> GuildMemberUpdateEvent(
+                data = decoder.decodeSerializableValue(GuildMemberUpdateData.serializer()),
+            )
+            EventName.TypingStart -> TypingStartEvent(
+                data = decoder.decodeSerializableValue(TypingStartData.serializer()),
+            )
             else -> throw IllegalArgumentException("Unknown event $eventName")
         }
     }

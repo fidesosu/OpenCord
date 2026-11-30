@@ -26,6 +26,7 @@ fun GuildsListLoaded(
     onDirectMessagesSelect: () -> Unit,
     directMessagesSelected: Boolean,
     modifier: Modifier = Modifier,
+    directMessagesMentions: Int = 0,
 ) {
     LazyColumn(
         modifier = modifier,
@@ -39,7 +40,8 @@ fun GuildsListLoaded(
                     RegularGuildItem(
                         modifier = Modifier.fillParentMaxWidth(),
                         selected = directMessagesSelected,
-                        showIndicator = false, // TODO: unread state
+                        showIndicator = false,
+                        mentionCount = directMessagesMentions,
                         onClick = onDirectMessagesSelect,
                     ) {
                         GuildsListHeaderItem()
@@ -63,7 +65,8 @@ fun GuildsListLoaded(
                     RegularGuildItem(
                         modifier = Modifier.fillParentMaxWidth(),
                         selected = item.selected,
-                        showIndicator = false, // TODO: unread state
+                        showIndicator = item.unread,
+                        mentionCount = item.mentionCount,
                         onClick = { onGuildSelect(guild.id) },
                     ) {
                         if (guild.iconUrl != null) {

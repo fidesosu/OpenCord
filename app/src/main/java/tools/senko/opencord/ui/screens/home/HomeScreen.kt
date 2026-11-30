@@ -108,7 +108,10 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .weight(1f),
-                            onChannelSelect = chatViewModel::load,
+                            onChannelSelect = {
+                                chatViewModel.load()
+                                panelState.close()
+                            },
                             viewModel = channelsViewModel,
                             lazyListState = channelsListState,
                         )

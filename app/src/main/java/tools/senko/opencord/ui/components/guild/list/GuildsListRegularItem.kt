@@ -1,5 +1,12 @@
 package tools.senko.opencord.ui.components.guild.list
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Badge
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -24,6 +31,7 @@ fun RegularGuildItem(
     selected: Boolean,
     showIndicator: Boolean,
     modifier: Modifier = Modifier,
+    mentionCount: Int = 0,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val indicatorFraction by animateFloatAsState(if (selected) 0.8f else 0.15f)
@@ -54,5 +62,30 @@ fun RegularGuildItem(
         ) {
             content()
         }
+        AnimatedVisibility(
+            visible = mentionCount > 0,
+            enter = scaleIn(),
+            exit = scaleOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(x = 18.dp, y = 18.dp),
+        ) {
+            MentionBadge(count = mentionCount)
+        }
+    }
+}
+
+/** A mention count with a ring in the background color, so it reads as cut out of the icon */
+@Composable
+fun MentionBadge(count: Int, modifier: Modifier = Modifier) {
+    Badge(
+        modifier = modifier.border(3.dp, MaterialTheme.colorScheme.surface, CircleShape),
+        containerColor = MaterialTheme.colorScheme.error,
+        contentColor = MaterialTheme.colorScheme.onError,
+    ) {
+        Text(
+            text = if (count > 99) "99+" else count.toString(),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
     }
 }

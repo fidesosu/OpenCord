@@ -1,5 +1,11 @@
 package tools.senko.opencord.store
 
+import tools.senko.opencord.util.Logger
+import tools.senko.opencord.rest.service.DiscordApiService
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import tools.senko.opencord.db.database.CacheDatabase
 import tools.senko.opencord.db.entity.channel.EntityUnreadState
 import tools.senko.opencord.domain.channel.DomainUnreadState
@@ -40,12 +46,52 @@ interface UnreadStore {
     fun observeMentionCount(channelId: Long): Flow<MentionCountEvent>
 
     suspend fun getChannel(channelId: Long): DomainUnreadState?
+
+    /** Every channel's read state, for summaries like a guild's unread badge */
+    val states: StateFlow<Map<Long, DomainUnreadState>>
+
+    /**
+     * Marks [channelId] read up to [messageId], locally right away and then on Discord.
+     * Does nothing when it's already read that far.
+     */
+    suspend fun ack(channelId: Long, messageId: Long)
 }
 
 class UnreadStoreImpl(
     gateway: DiscordGateway,
     private val cache: CacheDatabase,
+    private val api: DiscordApiService,
+    private val logger: Logger,
 ) : UnreadStore {
+    private val _states = MutableStateFlow<Map<Long, DomainUnreadState>>(emptyMap())
+    override val states: StateFlow<Map<Long, DomainUnreadState>> = _states.asStateFlow()
+
+    private suspend fun setState(state: DomainUnreadState) {
+        _states.update { it + (state.channelId to state) }
+        _unreadEvents.emit(UnreadEvent.Add(state))
+        withContext(Dispatchers.IO) {
+            cache.unreadStates().insertState(
+                EntityUnreadState(
+                    channelId = state.channelId,
+                    mentionCount = state.mentionCount,
+                    lastMessageId = state.lastMessageId,
+                )
+            )
+        }
+    }
+
+    override suspend fun ack(channelId: Long, messageId: Long) {
+        val current = _states.value[channelId]
+        if (current != null && current.lastMessageId >= messageId && current.mentionCount == 0) return
+
+        setState(DomainUnreadState(channelId = channelId, mentionCount = 0, lastMessageId = messageId))
+        try {
+            api.ackMessage(channelId, messageId)
+        } catch (e: Exception) {
+            logger.warn("UnreadStore", "Failed to ack $channelId/$messageId", e)
+        }
+    }
+
     private val _unreadEvents = MutableSharedFlow<UnreadEvent>()
     private val _mentionCountEvents = MutableSharedFlow<Pair<Long, MentionCountEvent>>()
 
@@ -84,13 +130,23 @@ class UnreadStoreImpl(
             }
 
             currentUserId = event.data.user.id.value
+            _states.value = states.associate { it.channelId to it.toDomain() }
             states.forEach { _unreadEvents.emit(UnreadEvent.Add(it.toDomain())) }
             cache.unreadStates().replaceAllStates(states)
         }
 
         gateway.onEvent<MessageCreateEvent> { event ->
+            // Our own messages count as read (Discord acks them for us)
+            if (event.data.author.id.value == currentUserId) {
+                val channelId = event.data.channelId.value
+                val mentions = _states.value[channelId]?.mentionCount ?: 0
+                setState(DomainUnreadState(channelId, mentions, event.data.id.value))
+                return@onEvent
+            }
+
             val meMentioned = when {
-                event.data.author.id.value == currentUserId -> false
+                // Every message in a DM counts as a mention
+                event.data.guildId == null -> true
                 event.data.mentionEveryone -> true
                 event.data.mentions.any { it.id.value == currentUserId } -> true
                 else -> false
@@ -98,25 +154,29 @@ class UnreadStoreImpl(
 
             if (meMentioned) {
                 val channelId = event.data.channelId.value
+                _states.update { states ->
+                    val state = states[channelId] ?: DomainUnreadState(channelId, 0, 0)
+                    states + (channelId to state.copy(mentionCount = state.mentionCount + 1))
+                }
                 _mentionCountEvents.emit(channelId to MentionCountEvent.Update(1))
                 cache.unreadStates().incrementMentionCount(channelId)
             }
         }
 
         gateway.onEvent<MessageAckEvent> { event ->
-            val state = EntityUnreadState(
-                channelId = event.data.channelId,
-                mentionCount = event.data.mentionCount ?: 0,
-                lastMessageId = event.data.messageId,
+            setState(
+                DomainUnreadState(
+                    channelId = event.data.channelId,
+                    mentionCount = event.data.mentionCount ?: 0,
+                    lastMessageId = event.data.messageId,
+                )
             )
-
-            _unreadEvents.emit(UnreadEvent.Add(state.toDomain()))
-            cache.unreadStates().insertState(state)
         }
 
         gateway.onEvent<ChannelDeleteEvent> { event ->
             val channelId = event.data.id.value
 
+            _states.update { it - channelId }
             _unreadEvents.emit(UnreadEvent.Delete(channelId))
             cache.unreadStates().deleteUnreadState(channelId)
         }

@@ -42,4 +42,25 @@ data class ApiChannel(
     /** Group DM icon hash */
     @SerialName("icon")
     val icon: String? = null,
+
+    /** Guild channels: per-role and per-member permission changes */
+    @SerialName("permission_overwrites")
+    val permissionOverwrites: List<ApiPermissionOverwrite>? = null,
+)
+
+@Serializable
+data class ApiPermissionOverwrite(
+    /** A role id, or a user id for member overwrites; the guild id is @everyone */
+    @SerialName("id")
+    val id: ApiSnowflake,
+
+    /** 0 = role, 1 = member */
+    @SerialName("type")
+    val type: Int,
+
+    @SerialName("allow")
+    val allow: ApiPermissions = ApiPermissions(0),
+
+    @SerialName("deny")
+    val deny: ApiPermissions = ApiPermissions(0),
 )

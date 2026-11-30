@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.viewmodel
 
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import tools.senko.opencord.domain.permissions.DomainPermission
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.channel.DomainCategoryChannel
@@ -19,6 +22,7 @@ class ChannelsViewModel(
     private val guildStore: GuildStore,
     private val lastMessageStore: LastMessageStore,
     private val unreadStore: UnreadStore,
+    private val permissionStore: PermissionStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     sealed interface State {
         object Unselected : State
@@ -36,9 +40,11 @@ class ChannelsViewModel(
         var mentionCountListenerJob: Job? = null,
         private var lastUnreadMessageId: Long? = null,
         private var lastChannelMessageId: Long? = null,
+        /** See [UnreadRules.isUnread] */
+        private val readFloor: Long = 0L,
     ) {
         private val _isUnread: Boolean
-            get() = (lastChannelMessageId ?: 0) > (lastUnreadMessageId ?: 0)
+            get() = (lastChannelMessageId ?: 0) > maxOf(lastUnreadMessageId ?: 0, readFloor)
 
         var channel by mutableStateOf(channel)
         var mentionCount by mutableStateOf(mentionCount)
@@ -153,6 +159,11 @@ class ChannelsViewModel(
             replaceChannels(channels)
         }
 
+        // Roles or overwrites changed: rebuild the list from the cache with the new visibility
+        permissionStore.version.drop(1).debounce(300).collectIn(viewModelScope) {
+            replaceChannels(channelStore.fetchChannels(persistentGuildId))
+        }
+
         channelStore.observeChannels(persistentGuildId).collectIn(viewModelScope) { event ->
             state = State.Loaded
             event.fold(
@@ -164,15 +175,21 @@ class ChannelsViewModel(
                             subChannels = null,
                         )
                     } else {
+                        if (!canView(channel.id)) return@fold
                         val item = makeAliveChannelItem(channel)
 
-                        // Remove from old category
-                        if (allChannelItems[channel.id]?.channel?.parentId != null) {
-                            categoryChannels[channel.id]?.channels?.remove(channel.id)
+                        // Remove from its old place
+                        allChannelItems.remove(channel.id)?.let { old ->
+                            old.cancelJobs()
+                            old.channel.parentId
+                                ?.let { categoryChannels[it]?.channels?.remove(channel.id) }
+                                ?: noCategoryChannels.remove(channel.id)
                         }
 
                         allChannelItems[channel.id] = item
-                        channel.parentId?.let { categoryChannels[it]?.channels?.set(it, item) }
+                        channel.parentId
+                            ?.let { categoryChannels[it]?.channels?.set(channel.id, item) }
+                            ?: noCategoryChannels.set(channel.id, item)
                     }
                 },
                 onUpdate = { channel ->
@@ -197,12 +214,12 @@ class ChannelsViewModel(
                     }
                 },
                 onDelete = {
-                    val categoryId = allChannelItems[it]?.channel?.parentId
-
-                    if (categoryId != null) {
-                        allChannelItems.remove(it)
-                        categoryChannels[categoryId]?.channels?.remove(it)
-                    }
+                    categoryChannels.remove(it)
+                    val item = allChannelItems.remove(it) ?: return@fold
+                    item.cancelJobs()
+                    item.channel.parentId
+                        ?.let { categoryId -> categoryChannels[categoryId]?.channels?.remove(it) }
+                        ?: noCategoryChannels.remove(it)
                 },
             )
         }
@@ -219,6 +236,7 @@ class ChannelsViewModel(
             mentionCount = unreadState?.mentionCount ?: 0,
             lastUnreadMessageId = unreadState?.lastMessageId,
             lastChannelMessageId = lastMessageStore.getLastMessageId(channel.id),
+            readFloor = permissionStore.joinedSnowflake(persistentGuildId),
         )
 
         item.unreadListenerJob = unreadStore.observeUnreadState(channel.id).collectIn(viewModelScope) { event ->
@@ -256,7 +274,11 @@ class ChannelsViewModel(
         return item
     }
 
-    private suspend fun replaceChannels(channels: List<DomainChannel>) {
+    /** Unknown permissions (before the gateway connects) count as visible */
+    private fun canView(channelId: Long) = permissionStore.can(channelId, DomainPermission.VIEW_CHANNEL)
+
+    private suspend fun replaceChannels(allChannels: List<DomainChannel>) {
+        val channels = allChannels.filter { canView(it.id) }
         val (categoryItems, channelItems) = channels
             .partition { it is DomainCategoryChannel }
             .let { (newCategories, newChannels) ->
@@ -264,7 +286,10 @@ class ChannelsViewModel(
                     it.id to makeAliveChannelItem(it)
                 }
 
-                val categoryItems = newCategories.associate { category ->
+                val categoryItems = newCategories.filter { category ->
+                    newChannels.any { it.parentId == category.id } ||
+                        permissionStore.can(category.id, DomainPermission.MANAGE_CHANNELS)
+                }.associate { category ->
                     category.id to CategoryItemData(
                         channel = category as DomainCategoryChannel,
                         collapsed = persistentCollapsedCategories.contains(category.id),

@@ -1,5 +1,15 @@
 package tools.senko.opencord.ui.viewmodel
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.Dispatchers
+import tools.senko.opencord.domain.channel.DomainUnreadState
+import tools.senko.opencord.store.UnreadRules
+import tools.senko.opencord.store.PermissionStore
+import tools.senko.opencord.store.LastMessageStore
+import tools.senko.opencord.store.UnreadStore
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.guild.DomainGuild
@@ -15,6 +25,9 @@ import kotlinx.coroutines.launch
 class GuildsViewModel(
     guildStore: GuildStore,
     persistentDataManager: PersistentDataManager,
+    private val unreadStore: UnreadStore,
+    private val lastMessageStore: LastMessageStore,
+    private val permissionStore: PermissionStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     var state by mutableStateOf<State>(State.Loading, referentialEqualityPolicy())
         private set
@@ -28,6 +41,60 @@ class GuildsViewModel(
     /** Whether the DM list (the button above the guilds) is open */
     var directMessagesSelected by mutableStateOf(persistentGuildId == DIRECT_MESSAGES_ID)
         private set
+
+    /** Unread messages across all DMs, for the badge on the DM button */
+    var directMessagesMentions by mutableStateOf(0)
+        private set
+
+    private class GuildUnread(val unread: Boolean, val mentions: Int)
+
+    /** Works out each guild's unread dot and mention badge from the channels the user can see */
+    private fun computeUnreads(
+        guildIds: List<Long>,
+        states: Map<Long, DomainUnreadState>,
+        lastIds: Map<Long, Long>,
+    ): Pair<Map<Long, GuildUnread>, Int> {
+        val byGuild = guildIds.associateWith { guildId ->
+            val floor = permissionStore.joinedSnowflake(guildId)
+            var unread = false
+            var mentions = 0
+            for (channel in permissionStore.visibleChannels(guildId)) {
+                val state = states[channel.id]
+                mentions += state?.mentionCount ?: 0
+                if (!unread && UnreadRules.countsTowardGuild(channel.type)) {
+                    unread = UnreadRules.isUnread(lastIds[channel.id], state, floor)
+                }
+            }
+            GuildUnread(unread, mentions)
+        }
+        val dmMentions = states.values.sumOf { state ->
+            if (permissionStore.guildOf(state.channelId) == null && lastIds.containsKey(state.channelId)) {
+                state.mentionCount
+            } else 0
+        }
+        return byGuild to dmMentions
+    }
+
+    private fun observeUnreads() {
+        combine(
+            unreadStore.states,
+            lastMessageStore.lastMessageIds,
+            permissionStore.version,
+            snapshotFlow { listItems.mapNotNull { (it as? GuildItem.Guild)?.data?.id } },
+        ) { states, lastIds, _, guildIds -> Triple(guildIds, states, lastIds) }
+            .debounce(100)
+            .map { (guildIds, states, lastIds) -> computeUnreads(guildIds, states, lastIds) }
+            .flowOn(Dispatchers.Default)
+            .collectIn(viewModelScope) { (byGuild, dmMentions) ->
+                for ((guildId, summary) in byGuild) {
+                    guildItemRefs[guildId]?.apply {
+                        unread = summary.unread
+                        mentionCount = summary.mentions
+                    }
+                }
+                directMessagesMentions = dmMentions
+            }
+    }
 
     fun selectDirectMessages() {
         persistentGuildId = DIRECT_MESSAGES_ID
@@ -64,6 +131,8 @@ class GuildsViewModel(
             listItems.addAll(items)
             state = State.Loaded
         }
+
+        observeUnreads()
 
         guildStore.observeGuilds().collectIn(viewModelScope) { event ->
             event.fold(
@@ -124,6 +193,8 @@ class GuildsViewModel(
         ) : GuildItem {
             var data by mutableStateOf(guild, neverEqualPolicy())
             var selected by mutableStateOf(selected)
+            var unread by mutableStateOf(false)
+            var mentionCount by mutableStateOf(0)
 
             override val key get() = data.id
         }

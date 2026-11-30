@@ -21,4 +21,7 @@ data class ApiRole(
     /** Shown separately in the member list */
     @SerialName("hoist")
     val hoist: Boolean = false,
+
+    @SerialName("permissions")
+    val permissions: ApiPermissions = ApiPermissions(0),
 )

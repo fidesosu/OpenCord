@@ -31,7 +31,12 @@ enum class EventName(val eventName: String) {
     SessionsReplace("SESSIONS_REPLACE"),
     GuildMemberChunk("GUILD_MEMBER_CHUNK"),
     GuildMemberListUpdate("GUILD_MEMBER_LIST_UPDATE"),
-    UserSettingsUpdate("USER_SETTINGS_UPDATE");
+    UserSettingsUpdate("USER_SETTINGS_UPDATE"),
+    GuildRoleCreate("GUILD_ROLE_CREATE"),
+    GuildRoleUpdate("GUILD_ROLE_UPDATE"),
+    GuildRoleDelete("GUILD_ROLE_DELETE"),
+    GuildMemberUpdate("GUILD_MEMBER_UPDATE"),
+    TypingStart("TYPING_START");
     // PRESENCE_UPDATE and USER_SETTINGS_PROTO_UPDATE aren't handled yet; leaving them out
     // maps them to Unknown, which is skipped before decoding
     //    MessageReactionRemoveEmoji("MESSAGE_REACTION_REMOVE_EMOJI"),

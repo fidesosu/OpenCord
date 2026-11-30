@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.viewmodel
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.emoji.DomainEmoji
@@ -33,6 +35,7 @@ class ChatViewModel(
     private val currentUserStore: CurrentUserStore,
     private val api: DiscordApiService,
     private val persistentDataManager: PersistentDataManager,
+    private val unreadStore: UnreadStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     sealed interface State {
         object Unselected : State
@@ -236,6 +239,23 @@ class ChatViewModel(
         }
     }
 
+    private var ackJob: Job? = null
+
+    /**
+     * Marks the channel read up to its newest message. The chat calls this while the newest
+     * message is on screen and the app is in the foreground; it's debounced so scrolling past
+     * the bottom or a burst of messages sends one ack.
+     */
+    fun markRead() {
+        val newest = sortedMessages.firstOrNull()?.message?.id ?: return
+        val channelId = channelId
+        ackJob?.cancel()
+        ackJob = viewModelScope.launch {
+            delay(ACK_DELAY_MS)
+            unreadStore.ack(channelId, newest)
+        }
+    }
+
     fun reactToMessage(messageId: Long, emoji: DomainEmoji) {
         viewModelScope.launch {
             val meReacted = getMessageItemIndex(messageId)
@@ -266,6 +286,10 @@ class ChatViewModel(
                 load(refresh = true)
             }
         }
+    }
+
+    private companion object {
+        const val ACK_DELAY_MS = 750L
     }
 
     private fun canMessagesMerge(message: DomainMessage?, prevMessage: DomainMessage?): Boolean {
