@@ -23,6 +23,6 @@ interface AttachmentsDao {
     fun clear()
 
     // --------------- Queries ---------------
-    @Query("SELECT * FROM attachments WHERE id = :messageId")
+    @Query("SELECT * FROM attachments WHERE message_id = :messageId")
     fun getAttachments(messageId: Long): List<EntityAttachment>
 }

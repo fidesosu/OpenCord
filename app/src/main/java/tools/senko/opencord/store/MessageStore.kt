@@ -18,6 +18,7 @@ import tools.senko.opencord.gateway.dto.MessageDeleteData
 import tools.senko.opencord.gateway.event.MessageCreateEvent
 import tools.senko.opencord.gateway.event.MessageDeleteEvent
 import tools.senko.opencord.gateway.event.MessageUpdateEvent
+import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.rest.models.message.ApiMessage
 import tools.senko.opencord.rest.models.message.toApi
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 typealias MessageEvent = Event<DomainMessage, DomainMessage, MessageDeleteData>
 
@@ -53,6 +55,12 @@ class MessageStoreImpl(
     private val cache: CacheDatabase,
 ) : MessageStore {
     private val events = MutableSharedFlow<MessageEvent>()
+
+    // Channels whose newest messages / pins were fetched from the API since the last READY.
+    // Only those can be trusted from the cache: anything older may have gaps from while
+    // the app was closed, and its attachment links expire (Discord signs CDN URLs for ~24 h).
+    private val freshChannels = ConcurrentHashMap.newKeySet<Long>()
+    private val freshPins = ConcurrentHashMap.newKeySet<Long>()
 
     override fun observeChannel(channelId: Long): Flow<MessageEvent> {
         return events.filter { event ->
@@ -152,7 +160,7 @@ class MessageStoreImpl(
             val pinsStored = cache.channels().isChannelPinsStored(channelId)
                 ?: false
 
-            if (pinsStored) {
+            if (pinsStored && channelId in freshPins) {
                 cache.messages().getPinnedMessages(channelId)
                     .mapNotNull { constructDomainMessage(it) }
             } else {
@@ -160,6 +168,7 @@ class MessageStoreImpl(
 
                 storeMessages(messages)
                 cache.channels().setChannelPinsStored(channelId, true)
+                freshPins += channelId
                 messages.map { it.toDomain() }
             }
         }
@@ -180,7 +189,10 @@ class MessageStoreImpl(
                 else -> cache.messages().getMessagesLast(channelId, 50)
             }
 
-            if (!refresh && cachedMessages.size >= 50) {
+            val isLatestPage = after == null && around == null && before == null
+            val trusted = !isLatestPage || channelId in freshChannels
+
+            if (!refresh && trusted && cachedMessages.size >= 50) {
                 cachedMessages.mapNotNull { constructDomainMessage(it) }
             } else {
                 val messages = api.getChannelMessages(
@@ -192,6 +204,7 @@ class MessageStoreImpl(
                 )
 
                 storeMessages(messages)
+                if (isLatestPage) freshChannels += channelId
                 messages.map { it.toDomain() }
             }
         }
@@ -205,6 +218,12 @@ class MessageStoreImpl(
     }
 
     init {
+        // A new session may have missed messages, so every channel needs one fresh fetch again
+        gateway.onEvent<ReadyEvent> {
+            freshChannels.clear()
+            freshPins.clear()
+        }
+
         gateway.onEvent<MessageCreateEvent> { event ->
             events.emit(MessageEvent.Add(event.data.toDomain()))
             storeMessages(listOf(event.data))
