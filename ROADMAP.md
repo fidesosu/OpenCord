@@ -1,5 +1,7 @@
 # OpenCord roadmap
 
+Full prioritized backlog: see [BACKLOG.md](BACKLOG.md).
+
 **1.0.0 = daily-drivable:** everything you'd normally do in the official Android app works,
 looks and feels at least as good, and the app needs as little upkeep as possible.
 Until then versions are 0.x.
@@ -27,25 +29,29 @@ Until then versions are 0.x.
 - [x] Upload attachments (photo picker, files), with progress
 - [ ] Attachments from the camera and the clipboard
 - [x] Unread and mention badges on guilds and DMs; channels marked read while viewed
-- [ ] Manual mark as read / unread
+- [x] Manual mark as read / unread
 - [x] Jump to replied message, jump to present; older messages load on scroll
 - [x] Day separators and a "new messages" divider
 - [ ] Invite, sticker and forwarded-message rendering; polls; components (buttons)
+      (done: stickers, forwards, polls with voting, invite links open a join dialog; left: invite cards, components)
 - [ ] Message search
 - [x] Emoji picker for reactions (unicode)
 - [ ] Emoji picker in the input; custom emoji; mention autocomplete (@user, #channel, :emoji:)
+      (done: autocomplete for all three, with custom emoji; left: the picker in the input)
 - [x] Typing indicator
 
 ### Guilds and channels
 - [x] Permissions: hidden channels and categories, message actions, read-only channels
 - [ ] Permissions: remaining checks (reactions, attachments, mentions)
-- [ ] Threads and forum channels
+- [x] Threads and forum channels
 - [ ] Server folders, server and channel settings basics
-- [ ] Friends list, friend requests, user profiles
+- [x] Friends list, friend requests, user profiles
 
 ### Platform
-- [ ] Push notifications (Discord sends them through FCM to the official app only, so this
-      needs a gateway-based approach while the app runs, or a foreground service; to decide)
+- [x] Crash log: the last crash is saved and shown in Settings → About, so it can be read
+      without adb. Gateway event handlers that throw are logged and skipped instead of crashing.
+- [ ] Push notifications: done as an opt-in foreground service that keeps the gateway open, with
+      Discord's mute/mention rules, reply and mark-read; still to be tested with a second account
 - [ ] Voice channels (join, mute, deafen)
 - [ ] Performance pass on release builds (baseline profile, list item stability).
       Done so far: chat items no longer read the whole list, batched reaction queries.

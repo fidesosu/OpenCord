@@ -1,0 +1,178 @@
+# OpenCord backlog
+
+Everything still needed for OpenCord to be a fully working Discord client, grouped by kind and prioritized.
+[ROADMAP.md](ROADMAP.md) is the short 1.0 summary; this is the full list. File:line references point at existing TODOs.
+Items with a "?" are assumptions that haven't been checked yet. Check them when picking the item up.
+**✅** marks what's done (with what's left of it, if anything); **◐** marks partly done.
+
+**Priorities**
+- **P0**: blocks daily use. Without it people go back to the official app.
+- **P1**: expected in 1.0.
+- **P2**: polish, or less common features. Can come shortly after 1.0.
+- **P3**: later or optional (plugins, tablets, niche features).
+
+---
+
+## Fixed along the way
+- READY failed to decode when a presence had a numeric activity timestamp (would have broken the whole session once presences were read); READY's presences, relationships and guild settings are now read item by item.
+- Messages fetched over REST had no guild id, so the message menu treated them like DM messages (wrong permission checks, wrong links).
+- User mentions rendered as `@<user id>`; channel mentions as `#<channel id>`.
+- Spoilers were only a black background, readable in dark theme.
+- Code blocks added stray blank lines (`AnnotatedString.Builder.toString()` isn't the text).
+- Announcement channels weren't shown in the channel list; forum, stage and thread channels were treated as text channels.
+- Cached messages lost their mentions (no highlight after a reload).
+- The message menu's reply preview showed the message's own text instead of the replied-to one.
+- Deleting a message and reacting didn't report failures (no error toast).
+
+## 1. Additions
+
+### Messaging
+| Pri | Item | How it works |
+|---|---|---|
+| P0 | ◐ **Push notifications** | **Status:** done: opt-in background connection (foreground service), notifier with the guild/channel mute and mention rules (unit tested), MessagingStyle per channel, reply and mark-read actions, opening the message. Left: an in-app banner, per-server notification settings in the UI, end-to-end test with a second account. Discord sends FCM pushes only to the official app, so OpenCord uses its own connection. A foreground service (`NotificationService`, type `dataSync`/`specialUse`, persistent low-importance notification) keeps `DiscordGateway` alive while the app is in the background. A `NotificationStore` subscribes to `MessageCreate`. It filters with the guild/channel notification settings from `user_guild_settings` in READY (all / mentions / nothing, muted, suppress @everyone), skips the open channel and the user's own messages, and posts `MessagingStyle` notifications grouped per channel. They support direct reply (`RemoteInput` → `postChannelMessage`) and mark read (`ackMessage`). Add `POST_NOTIFICATIONS`, plus channels per DM and per server, and a settings toggle so the always-on connection is opt-in. |
+| P0 | ✅ **Mention autocomplete in the input** | **Status:** @users (member list, gateway member search, friends in DMs), #channels and :custom emoji: with a suggestion list; picked ones are sent as <@id>/<#id>/<:name:id>. Left: unicode :shortcodes:. `ChatInput` watches the text before the cursor for `@`, `#`, `:` and `/`. `@` queries `MemberListStore`/`UsersDao` (and uses `RequestGuildMembers` op 8 with `query` for members that aren't cached), `#` uses `ChannelStore`, and `:` uses unicode and guild emoji. A suggestion popup above the input inserts `<@id>`, `<#id>` or `<:name:id>`, and the input shows them as chips/display names. Parsing stays in `ast/`. |
+| P0 | ◐ **Emoji picker in the input + custom emoji** | **Status:** guild emoji are stored (EmojiStore) and offered by :autocomplete. Left: picker tabs for them, frequent emoji. Reuse `EmojiPickerSheet`, add guild emoji tabs (from `GUILD_CREATE.emojis`, which need storing: a new `EmojiStore` + `GuildEmojisUpdate` event) and a "frequent" section (the TODO in `MessageMenuViewModel.kt:169`, stored locally). Send them as `<:name:id>`/`<a:name:id>`. Nitro-locked emoji are greyed out. |
+| P1 | **Message search** | Add `GET /guilds/{id}/messages/search` and `/channels/{id}/messages/search` to `DiscordApiService`. The API returns 202 while indexing, so retry with `retry_after`. Add a `SearchScreen` destination (the "Search" button in `AppActivity.kt:104` is still a TODO) with filters (from:, in:, has:, mentions:, before/after), paged results, and a tap that jumps to the message (reuses the jump-to-message logic). |
+| P1 | **Attachments from the camera and the clipboard** | Camera: `ActivityResultContracts.TakePicture` into a FileProvider URI, then the existing `AttachmentUploader`. Clipboard/keyboard images: `OnReceiveContentListener` (Compose `contentReceiver`) on the input for image MIME types, also through `AttachmentUploader`. |
+| P1 | ◐ **Message forwarding (render + send)** | **Status:** forwards render under a Forwarded label. Left: sending. Render: parse `message_snapshots` (type 0 with `message_reference.type = 1`) into a `DomainMessageForwarded` with a "Forwarded" header. Send: a "Forward" action in `MessageActionRegistry` opens a channel/DM picker and POSTs with `message_reference { type: 1 }`. |
+| P1 | ◐ **Invite rendering + join** | **Status:** invite links open a join dialog (counts, Join). Left: invite cards inside messages. Detect `discord.gg/` / `discord.com/invite/` links, fetch `GET /invites/{code}?with_counts=true` (cached), and show an invite card (icon, name, online/member counts, a Join button → `POST /invites/{code}`). |
+| P1 | **Invite dialog redesign** | The "Join a server" dialog looks bad: no server icon shows, and it's a bare AlertDialog. Make it a proper card like Discord's: banner/splash if any, the server icon (check why `guild.icon` doesn't render: wrong CDN URL or a missing field in the invite response), name, verified/partner badge, online and member counts with colored dots, the channel it leads to, who invited you, and a full-width Join button with a loading state; already-joined servers say "Joined" and open the server instead. The same card is used for invite links inside messages. |
+| P1 | ◐ **Stickers** | **Status:** stickers render (PNG/APNG/GIF; Lottie shows its name). Left: sending. Render: `sticker_items` → PNG/APNG/GIF through the CDN (Lottie through `lottie-compose`, or a placeholder at first). Send: a sticker tab in the picker, sent as `sticker_ids` in `MessageBody`. |
+| P1 | ◐ **Polls** | **Status:** polls render with results and voting (optimistic). Left: live MESSAGE_POLL_VOTE events, creating polls. Render `poll` (question, answers, vote bars, expiry), vote with `PUT /channels/{c}/polls/{m}/answers/@me`, and update live through `MESSAGE_POLL_VOTE_ADD/REMOVE`. Creating polls is P2. |
+| P1 | **Message components (buttons, selects)** | Parse `components` (action rows, buttons, string selects; later components v2: containers, text displays, media galleries). Link buttons open the URL. Interaction buttons POST `/interactions` (type 3) with session_id and nonce, show a loading state, and show `INTERACTION_FAILURE`. |
+| P1 | **Slash commands** | `/` in the input fetches `GET /channels/{id}/application-commands/search` (or the guild application command index), lists the commands, and shows an option form for arguments. It sends `POST /interactions` (type 2). The "is thinking…" deferred state comes from message flags. |
+| P1 | ✅ **Manual mark read / unread** | **Status:** channel long-press Mark as read, server long-press Mark server as read (ack-bulk), message menu Mark unread (stops auto-read until the channel is reopened). Channel long-press → "Mark as read" (`ackMessage` with the last message id). Message menu → "Mark unread" (ack with the previous message id and `manual: true`, which updates `UnreadStore`). Server long-press → "Mark server read" (`POST /read-states/ack-bulk`). |
+| P1 | ✅ **Remaining message types** | **Status:** recipient add/remove, calls, renames, icon changes, pins, boosts, follows, thread created, stage events. Left: thread starter, auto-mod, poll result. `ChatLoaded.kt:397` and `MessageMenuPreviewMessage.kt:96` only render Default/Reply/Join. Add system messages: pins (6), calls (3), recipient add/remove (1/2), channel name/icon change (4/5), boosts (8–11), follows (12), thread created (18), thread starter (21), auto-mod (24), stage events, poll result (46). Each is a one-line system row with an icon, and the type enum in `ApiMessageType` gets extended. |
+| P1 | ✅ **Remaining markdown** | **Status:** headings, -# subtext, lists, quotes, <t:…> timestamps, role mentions, slash-command mentions, tap-to-reveal spoilers; user/channel mentions show names. Left: syntax highlighting, >>> quote bar on every line. `ast/rule` has bold/italic/underline/strike/spoiler/code/links/mentions/emotes. Missing: headings `#/##/###`, `-#` subtext, lists (`-`, `*`, `1.`), block quotes `>` / `>>>`, timestamps `<t:123:R>` (formatted locally, relative ones re-render), role mentions `<@&id>` (role color; the TODOs in `ApiMessage.kt:64` and `EntityMessage.kt:51`), slash-command mentions `</name:id>`, and syntax highlighting in code blocks. Spoilers need a tap to reveal (check that `SpoilerNode` hides the text). |
+| P1 | ◐ **Reaction details** | **Status:** long-press a reaction to see who reacted. Left: MESSAGE_REACTION_REMOVE_EMOJI, super reactions. Long-press a reaction → a sheet listing who reacted (`GET /channels/{c}/messages/{m}/reactions/{emoji}`). Also handle `MESSAGE_REACTION_REMOVE_EMOJI` (commented out in `EventName.kt`). Super reactions show as their own style. |
+| P1 | **Mentions/@everyone highlighting** | Messages that mention the user (user, role or everyone) get the yellow highlight background and left bar. This needs role mentions stored. |
+| P2 | Create polls, "send as silent" (`@silent` → flag 4096), and suppress embeds (flag 4) | Input menu options that set `flags` on `MessageBody`. |
+| P2 | Voice messages (render + record) | Render: attachment flag `IS_VOICE_MESSAGE` with a waveform and player. Record: a hold-to-record mic button, OGG/Opus via `MediaRecorder`, uploaded with `duration_secs` and `waveform`. |
+| P2 | Message link previews | `discord.com/channels/g/c/m` links render as a quote card and open the message in place. |
+| P2 | Draft persistence per channel | `ComposerStore` keeps unsent text and attachments per channel id and restores them on switch. |
+| P2 | Bookmarks / "saved messages" (local), and copying text/links/IDs | Message menu actions (Copy ID needs a developer-mode setting). |
+
+### Guilds, channels, social
+| Pri | Item | How it works |
+|---|---|---|
+| P0 | ✅ **Threads** | **Status:** thread channel types, gateway events, list under their channel, threads sheet (active + archived), create from a message, open/back navigation, thread permissions. Left: join/leave, thread starter preview on messages. Add channel types 10/11/12 to `DomainChannel` mapping. Threads come from `GUILD_CREATE.threads` and `THREAD_CREATE/UPDATE/DELETE/LIST_SYNC/MEMBER(S)_UPDATE`. The channel list shows joined active threads under their parent. The chat header gets a "Threads" button (`GET /channels/{id}/threads/archived/public`, active ones through `threads/search`). Messages show a thread starter preview ("N messages ›"). Creating threads uses `POST /channels/{c}/messages/{m}/threads`, and join/leave uses `PUT/DELETE /channels/{id}/thread-members/@me`. Unread works like channels. |
+| P0 | ✅ **Forum & media channels** | **Status:** forums show their posts (search API, first messages) with a New post dialog. Left: tags, sorting. Type 15/16. Instead of chat, a forum channel opens a post list (`threads/search` with sort/tags, plus first-message previews through `/channels/{id}/post-data` or the starter message). Each post is a thread chat. "New post" takes a title, tags and a body. |
+| P0 | ✅ **Friends list & requests** | **Status:** Online / All / Pending / Blocked tabs, accept/ignore/cancel/unblock, add by username, message. `AppActivity.kt:103` is a TODO. Relationships come from READY `relationships` + `RELATIONSHIP_ADD/REMOVE/UPDATE`, kept in a new `RelationshipStore`. The screen has tabs (Online / All / Pending / Blocked) with actions: accept/ignore (`PUT/DELETE /users/@me/relationships/{id}`), add by username (`POST /users/@me/relationships`), block, remove, and message (`POST /users/@me/channels`). |
+| P0 | ✅ **User profiles** | **Status:** profile sheet from avatars, names, member list, friends and reactions: banner, bio, pronouns, roles, dates, mutual servers, connections, message/add friend/remove, copy ID. Left: note, avatar decorations, mutual friends. Tap an avatar/name → a profile sheet from `GET /users/{id}/profile?with_mutual_guilds=true&guild_id=` showing the banner, avatar decoration, display name, pronouns, bio (markdown), roles in this server, member-since dates, activities, connections, mutual servers/friends, a note (`PUT /users/@me/notes/{id}`), and actions (message, add friend, block, copy ID). |
+| P0 | ✅ **Presence for everyone** | **Status:** PresenceStore from READY and PRESENCE_UPDATE; status badges and activity text in DMs, friends and profiles. There's no `PRESENCE_UPDATE` handling. Add a `PresenceStore` (READY `merged_presences` / friend presences, `PRESENCE_UPDATE`, member list `presence` items). It feeds status dots on DMs, the member list, profiles and the friends list, plus activity text ("Playing X", custom status). Domain activity models already exist. |
+| P1 | **Server folders** | `DomainGuildFolder` exists, so `GuildsList` should group by `guild_folders` order. Folders show a collapsed 2×2 icon grid in the folder color, expand on tap, and have unread/mention badges summed up. Reordering/creating folders writes `guild_folders` (settings proto or the legacy `PATCH /users/@me/settings`) and is P2. |
+| P1 | **Per-guild/channel notification settings + mute** | Read `user_guild_settings` (READY + `USER_GUILD_SETTINGS_UPDATE`). Long-press menus offer: mute for 15m/1h/8h/24h/until turned back on, notify all / mentions / nothing, suppress @everyone/@roles (`PATCH /users/@me/guilds/{id}/settings`). Muted channels are dimmed and don't count toward unread, so `UnreadRules.kt` has to respect this. |
+| P1 | ◐ **Server & channel long-press menus** | **Status:** mark read, copy link, copy ID. Left: mute, notification settings, invite people, leave server. Server: mark read, mute, notification settings, invite people (`POST /channels/{id}/invites`), leave server (`DELETE /users/@me/guilds/{id}`), copy ID. Channel: mark read, mute, copy link, invite. |
+| P1 | **Join / create server** | A "+" at the bottom of the guild list. Join by invite (shared invite join), create from a template (`POST /guilds`), and discovery as P3. |
+| P1 | **DM management** | Close DM (`DELETE /channels/{id}`), create a group DM / add people (`PUT /channels/{id}/recipients/{u}`), rename the group/change its icon, leave the group. Message requests and spam inbox (`/users/@me/message-requests`) are P2. |
+| P1 | **Server nickname, per-server profile** | Change your own nickname (`PATCH /guilds/{id}/members/@me`). |
+| P1 | **Server/channel settings basics (with permission)** | Rename/topic/slowmode/NSFW on channels (`PATCH /channels/{id}`), and the server name/icon. Role and permission editing is P2. Every entry is gated by `PermissionStore`. |
+| P1 | **Moderation actions** | In the member/profile menu, depending on permissions: kick, ban (with delete-message days), timeout (`PATCH member communication_disabled_until`), manage roles, delete others' messages (the permission is already checked). |
+| P1 | ◐ **Channel header** | **Status:** threads button; channel type icons. Left: topic sheet, member count. Topic (tap → full topic sheet with markdown), member count, buttons for pins, threads, search and notification settings. |
+| P1 | ◐ **Stage channels + voice channel occupancy** | **Status:** stage channels are recognised and shown. Left: voice occupancy. Type 13 in the mapping. `VOICE_STATE_UPDATE` shows who's in each voice channel under it in the list (avatars), even before voice itself works. |
+| P1 | **Rules / announcement extras** | Follow announcement channels (`POST /channels/{id}/followers`) and publish messages (`POST .../crosspost`). Show the onboarding/rules-acceptance screen (`member verification`) when a server requires it, otherwise sending fails. |
+| P2 | Scheduled events | `GUILD_SCHEDULED_EVENT_*` → an events list per server, plus an interested toggle. |
+| P2 | Server boosts / role icons / member list subscription groups | Show role icons next to names and the boost badge. |
+| P2 | Discovery, app directory, activities | Mostly view-only. |
+
+### Voice & video
+| Pri | Item | How it works |
+|---|---|---|
+| P1 | **Voice channels: join, mute, deafen, speaking indicators** | Gateway op 4 (voice state update) → `VOICE_SERVER_UPDATE` + `VOICE_STATE_UPDATE` → connect to the voice gateway (WebSocket v8: identify, select protocol, session description with DAVE/E2EE). Media over UDP with xsalsa20/aead_aes256_gcm and Opus (or through WebRTC from `libwebrtc`, which Discord's mobile clients use; WebRTC is the easier route). It runs in a foreground service (`microphone` type) with an ongoing call notification and mute/deafen/leave actions. Audio focus, Bluetooth headset routing, and noise suppression later. **This is the biggest single item. Spike WebRTC + DAVE first.** |
+| P1 | DM/group calls (ring, accept, decline) | `CALL_CREATE/UPDATE/DELETE`, ring with `POST /channels/{id}/call/ring`, incoming calls use a full-screen intent notification. Builds on the voice work. |
+| P2 | Video & screen share (view first, then send) | WebRTC video tracks. Go Live viewing comes through stream keys. |
+| P3 | Soundboard, voice activities, stage moderation | |
+
+### Accounts, settings, security
+| Pri | Item | How it works |
+|---|---|---|
+| P0 | **Finish & test multi-account** (work in progress) | Test on a phone with two accounts: switching, per-account cookies/token (`AccountCookieManager`), logging out of one, notifications for non-active accounts (P2: one gateway per account in the service). |
+| P1 | **Reworked status/profile sheet** | `CurrentUserSheet` gets the status picker, a custom status editor (text + emoji + expiry, which needs the `expiresAt` serializer from the TODO in `ApiCustomStatus.kt:26`), the account switcher list, and "Edit profile". |
+| P1 | **Settings: Notifications** | Background connection toggle, per-type toggles, sound/vibration (links to Android channel settings), and an in-app notification banner for other channels. |
+| P1 | **Settings: Chat / Message display** | Compact vs cozy density, font scale, show embeds/link previews, autoplay GIFs/animated emoji, render spoilers, 24h time, developer mode (Copy ID). These come from Discord settings where they exist (`inline_embed_media`, `gif_auto_play`, `animate_emoji`, `render_embeds`, `developer_mode`), otherwise local through `PersistentDataManager`. |
+| P1 | **Settings: Privacy & safety basics** | DMs from server members (`restricted_guilds`, `default_guilds_restricted`), friend request sources (`DomainFriendSources` exists), message request settings, explicit media filter, and the blocked users list. |
+| P1 | **Settings: My account / profile** | Edit display name, username, avatar, banner, bio, pronouns (`PATCH /users/@me`, `PATCH /users/@me/profile`). Email/password/2FA management is P2. |
+| P1 | **Login improvements** | QR-code login (the remote auth gateway `wss://remote-auth-gateway.discord.gg` lets you scan from desktop, or show a QR code for another device), passkey/WebAuthn as P2, SMS 2FA and backup codes, MFA for sensitive actions (`X-Discord-MFA-Authorization`), and token expiry handling → re-login prompt instead of a crash loop. |
+| P1 | **Settings: Language** | Choose the app locale (resources are already on Crowdin) via `AppCompatDelegate.setApplicationLocales`. `DiscordLocale` sends it to Discord. |
+| P2 | Settings: Connections, devices/sessions (`SESSIONS_REPLACE` already parsed → log out other sessions), data/storage (cache size, clear cache), keybinds for hardware keyboards | |
+| P2 | Backup/export of local settings | |
+
+### Platform & system integration
+| Pri | Item | How it works |
+|---|---|---|
+| P1 | ✅ **Deep links** | **Status:** discord.com/channels/… and invite links open in the app (LinkActivity); Discord links tapped in messages stay in the app. Android only routes https links once the user allows it under Open by default. Intent filters for `discord.com/channels/...`, `discord.gg/...`, `discord.com/invite/...`, and `discord://`. They route through `AppDestination`/the home navigation to a guild/channel/message/invite. |
+| P1 | **Share target** | Receive `ACTION_SEND`/`SEND_MULTIPLE` text and media → channel picker → composer prefilled (direct-share shortcuts for recent DMs as P2). |
+| P1 | ◐ **Offline / connectivity UX** | **Status:** Connecting… banner while the gateway is down. Left: queued sends, failed-send state. A "Connecting…/Offline" banner from the `DiscordGateway.State` flow, queued sends with a failed state and retry (nonce exists), and reading cached messages offline. |
+| P1 | ◐ **Rate-limit & error handling** | **Status:** 429 retried after Retry-After; search endpoints retry while Discord indexes (202). Left: Discord's error messages in toasts, captcha on send. Handle 429 with `retry_after` globally in the Ktor client, toast REST errors with Discord's message (`code` + `message`), and Captcha on message send (`captcha_key` retry, `HCaptcha` exists). |
+| P2 | App shortcuts / widgets, conversation shortcuts and bubbles for DMs | Pairs with notifications (`ShortcutManagerCompat` + `LocusId`). |
+| P2 | In-app update check (GitHub releases) | Matters because of the client version bump (`discordVersionCode`). |
+| P3 | **Plugins & themes** | Follow the ROADMAP architecture notes: JSON themes loaded into `OpenCordThemeSpec`, registries (`MessageActionRegistry` pattern) for input actions, settings pages and message decorations, and sandboxed plugin loading. |
+| P3 | Tablet / foldable layouts | A three-pane layout with `WindowSizeClass`: guilds + channels \| chat \| members. |
+
+---
+
+## 2. Changes (reworks of existing code)
+| Pri | Item | Details |
+|---|---|---|
+| P0 | ✅ **Jump to message scrolls to the target** | **Status:** already worked; jump from the mentions screen, links and notifications now goes through ChatNavigator. `ChatLoaded.kt:72` TODO: after loading around the target (`around=` already used?), scroll to it and flash-highlight it. It's needed for replies, search, pins, mentions and deep links. |
+| P1 | **`AccountManager` refactor** (`AccountManager.kt:21` "refactor this completely") | One source of truth per account (token, cookies, user id, gateway session), used by `AccountSwitcher`. Lands together with the multi-account finish. |
+| P1 | **DB caching for current user and settings** (`CurrentUserStore.kt:31`, `UserSettingsStore.kt:35`) | Persist the self user and settings in `CacheDatabase` so the profile/settings show instantly on cold start, before READY. |
+| P1 | **Guild list shouldn't refetch without cache** (`GuildsViewModel.kt:120`) | Stay in Loading until the cache or READY fills the list. Drop the REST `fetchGuilds` call when the gateway supplies the guilds. |
+| P1 | **Proper session domain models** (`SessionStore.kt:16`) | Needed for the devices settings page and presence of your own sessions. |
+| P1 | **Move user settings to the protobuf settings API** | Modern clients use `PATCH /users/@me/settings-proto/{1,2}` (preloaded settings + frecency). The legacy `/users/@me/settings` is being phased out. Folders, status, custom status, frecent emoji and guild folders all live there. Do this before folders/frecency work. |
+| P1 | **Unread rules respect mutes and notification settings** | `UnreadRules.kt`: muted guilds/channels don't light up, while mentions in muted channels still count (Discord's behavior). |
+| P1 | **Bitfields** | `DomainUser.flags`, `purchasedFlags` → typed flag sets (badges, Nitro for emoji/upload limits). The upload size limit follows Nitro/boost tier, so `AttachmentUploader` should check it before uploading. |
+| P2 | ✅ **Attachment type detection** (`DomainAttachment.kt:53`) | **Status:** cached files no longer turn into pictures; types from content_type, or the extension when missing. Use `content_type` + extension. Audio and text-file previews are new kinds. |
+| P2 | **Activity buttons model** (`ApiActivity.kt:58`) and `DomainActivityUnknown` removal once all types map | |
+| P2 | **`BasePersistenceViewModel` → store** (`BasePersistenceViewModel.kt:9`) | |
+| P2 | Animated avatars/guild icons (`CurrentUserViewModel.kt:156` "animated = false") | `a_` hash prefix → `.gif`/`.webp?animated=true`, animated only when the setting allows. |
+| P2 | Voice channel tap (`ChannelsListLoaded.kt:240` TODO) | Opens the voice panel and joins once voice exists. Until then it shows participants and a text-in-voice chat (voice channels have text chats, type 2 with messages). |
+
+## 3. Removals / cleanup
+Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityButton, ic_discord_logo_text and the unused chat_title string were removed.
+| Pri | Item | Details |
+|---|---|---|
+| P2 | Remove `user.txt` from the repo root if it isn't meant to be tracked | Check its contents first. |
+| P2 | Remove the REST guild fetch in favour of gateway data (see Changes) | |
+| P2 | Drop `DomainActivityUnknown` and `ApiUser.kt:85` workaround once their TODOs are resolved | |
+| P2 | Dead/unused code sweep | Unused resources (`./gradlew lint` UnusedResources), unused strings in the Crowdin files, leftover Aliucord-era names. |
+
+## 4. Performance
+| Pri | Item | Details |
+|---|---|---|
+| P1 | **Measure on a real phone** (ROADMAP) | Macrobenchmark module: cold start, opening a channel, scrolling the chat (frame timings / jank %). Add a baseline profile only if it gains on a device. |
+| P1 | **READY processing** | READY is several MB. Parse it off the main thread in a streaming way and do DB inserts in one transaction. Consider `compress=zstd-stream` (Discord supports it) instead of zlib for less CPU and bandwidth. Look into lazy guilds (READY guilds without members, already the case with capabilities?). |
+| P1 | **Chat list stability** | Stable keys (message id) and `contentType` per item kind in `ChatLoaded`. Immutable domain models (already using `ImmutableList`). Compute `contentRendered` off the main thread and cache it per id+edit. Avoid re-parsing markdown when nothing changed. |
+| P1 | **Image loading** | Request CDN images at display size (`?size=` / `width&height` on media proxy, `format=webp`), memory+disk cache limits, and placeholders sized from the attachment width/height so the list doesn't jump. |
+| P1 | **Member list** | `GUILD_MEMBER_LIST_UPDATE` ranges subscription (op 14/37) only for the visible range when scrolling, without fetching everything. |
+| P2 | Cache pruning | Cap stored messages per channel in `CacheDatabase` and drop channels not opened in N days, with a vacuum on update. |
+| P2 | Gateway in the background | With notifications on, reduce work in the background: don't update UI stores that have no subscribers, and send `PRESENCE`/guild subscriptions only for visible screens. |
+| P2 | Startup | Lazy Koin modules and deferred non-critical init (crash log, app icon manager) after the first frame. |
+
+## 5. Visual / UX
+| Pri | Item | Details |
+|---|---|---|
+| P0 | ◐ **Media viewer complete** | **Status:** zoom, pager, video, download, open in browser were there; share added. Left: swipe down to dismiss. `MediaViewer.kt` already has a pager. Still needed: pinch/double-tap zoom with pan, video playback with controls (Media3 ExoPlayer), save to gallery (`DownloadManager` exists → MediaStore), share (FileProvider), open in browser, and swipe down to dismiss. |
+| P1 | **Message density & grouping** | Compact mode (inline timestamp, no avatar). Grouping by author within 7 min already exists? Verify it, and make the threshold match Discord's. |
+| P1 | **Embeds parity** | Rich embed layout (color bar, thumbnail on the right, image grid for multi-image embeds, fields inline 3-column), video embeds (YouTube thumbnail → open/inline), Twitter/X multi-image, and article embeds. |
+| P1 | ◐ **Attachment layouts** | **Status:** non-media files show as a file card with download. Left: mosaic grid, spoiler blur, audio player. Mosaic grid for multiple images, spoiler blur on `SPOILER_` files, file cards with size/download, and audio players. |
+| P1 | **Swipe-to-reply and gestures** | Swipe a message left to reply, double-tap to react (optional), and pull down on the input to dismiss the keyboard. |
+| P1 | **Typing/unread/connection affordances** | "Jump to present" and an unread "N new messages since X" bar at the top of the chat, plus a mark-as-read button. |
+| P1 | **Empty/error states everywhere** | `CurrentUser.kt:44` TODO (CurrentUserError). Also failed message sends (red with retry/delete), no-permission channels, and an empty DM list. |
+| P1 | **Accessibility** | Content descriptions on icons/avatars (many are `null`), TalkBack labels for messages ("author, time, content"), 48dp touch targets, and respect for the font scale. |
+| P1 | **Animations and transitions** | Panel swipe physics like Discord's, shared-element transitions into the media viewer, reaction add animation, smooth insertion of new messages. |
+| P2 | Role colors in more places (mentions, member list headers), gradient role colors, name fonts/display name styles, avatar decorations, nameplates, profile effects | |
+| P2 | Theme picker extras: Discord-like presets (Dark/Midnight/Light) through `OpenCordThemeSpec` (pure black already exists), and a chat font size slider | |
+| P2 | Landscape handling on phones, edge-to-edge/IME insets correctness on all screens | |
+| P2 | Haptics on long-press/send | |
+| P3 | Custom fonts, per-server theming | |
+
+## 6. Reliability, quality, release
+| Pri | Item | Details |
+|---|---|---|
+| P0 | **Client version upkeep** | Automate or document bumping `discordVersionName/Code` (a script that reads the latest official APK version), because stale versions risk flags or broken features. |
+| P1 | ◐ **Tests** | **Status:** unit tests for the markdown parser, autocomplete, links, notification rules and message extras. Left: UnreadRules, PermissionStore, gateway fixtures. There are no tests at the moment. Add unit tests for the markdown parser (`ast/`), `UnreadRules`, the permission calculation (`PermissionStore`), the gateway event decoding (fixtures of real payloads), and DAO migrations. |
+| P1 | **Room migrations** | Make sure `CacheDatabase`/`AccountDatabase` have explicit migrations (or destructive for the cache only), so updates never crash on start. |
+| P1 | **CI** | A GitHub Actions workflow that builds the release, runs lint and unit tests on each push, and attaches a signed APK to tags. |
+| P2 | Crash/ANR reporting beyond the local crash log (opt-in, self-hosted or just "share log" → GitHub issue template) | |
+| P2 | Translations: hook new strings into Crowdin regularly, and remove unused keys | |
