@@ -9,6 +9,7 @@ import android.content.Context
 import tools.senko.opencord.db.database.AccountDatabase
 import tools.senko.opencord.manager.*
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -42,7 +43,8 @@ val managerModule = module {
     }
     single<ActivityManager> { ActivityManagerImpl(androidContext()) }
     single<AppIconManager> { AppIconManagerImpl(androidContext()) }
-    singleOf(::AccountSwitcherImpl) bind AccountSwitcher::class
+    // Created at start: it moves the saved account along when READY refreshes the token
+    singleOf(::AccountSwitcherImpl) { createdAtStart() } bind AccountSwitcher::class
     singleOf(::AccountCookieManagerImpl) bind AccountCookieManager::class
     singleOf(::ClipboardManagerImpl) bind ClipboardManager::class
     singleOf(::ToastManagerImpl) bind ToastManager::class

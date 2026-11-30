@@ -20,16 +20,20 @@ class LoggerImpl : Logger {
     }
 
     override fun error(tag: String, message: String?, throwable: Throwable?) {
-        if (message != null || throwable != null)
+        if (message != null || throwable != null) {
             Log.e(tag, message, throwable)
+            CrashLog.record('E', tag, message?.let(::clean), throwable)
+        }
     }
 
     override fun warn(tag: String, message: String, throwable: Throwable?) {
         Log.w(tag, message, throwable)
+        CrashLog.record('W', tag, clean(message), throwable)
     }
 
     override fun info(tag: String, message: String) {
         Log.i(tag, message)
+        CrashLog.record('I', tag, clean(message), null)
     }
 
     override fun debug(tag: String, message: String) {

@@ -21,6 +21,8 @@ import io.ktor.websocket.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -101,11 +103,7 @@ class DiscordGatewayImpl(
     init {
         onEvent<ReadyEvent> {
             accountManager.locale = it.data.userSettings.locale
-
-            val newAuthToken = it.data.newAuthToken
-                ?: return@onEvent
-
-            accountManager.currentAccountToken = newAuthToken
+            // A refreshed token (newAuthToken) is taken over by AccountSwitcher, with the saved account
         }
 
         onEvent<UserSettingsUpdateEvent> {
@@ -117,19 +115,29 @@ class DiscordGatewayImpl(
         }
     }
 
-    override suspend fun connect() {
+    override fun reportHandlerError(handler: String, t: Throwable) {
+        logger.error("Gateway", "Handler for $handler failed", t)
+    }
+
+    /** connect() and disconnect() come from different screens and threads; one at a time */
+    private val connectionMutex = Mutex()
+
+    override suspend fun connect() = connectionMutex.withLock {
         if (connectionLoop?.isActive == true)
-            return
+            return@withLock
 
         connectionLoop = launch { runConnectionLoop() }
     }
 
-    override suspend fun disconnect() {
+    override suspend fun disconnect() = connectionMutex.withLock {
         logger.debug("Gateway", "Disconnecting")
-        connectionLoop?.cancel()
-        connectionLoop = null
+        // The socket isn't tied to the loop's coroutine, so it's closed explicitly (before the
+        // loop's cleanup forgets it). Then wait for the loop, so nothing of this connection is
+        // emitted after a switch.
         heartbeatJob?.cancel()
         webSocketSession?.let { runCatching { it.close(CloseReason(CloseReason.Codes.NORMAL, "")) } }
+        connectionLoop?.cancelAndJoin()
+        connectionLoop = null
         webSocketSession = null
         clearSession()
         _state.emit(DiscordGateway.State.Disconnected)
@@ -436,7 +444,17 @@ inline fun <reified E : Event> DiscordGateway.onEvent(
         .filterIsInstance<E>()
         .filter(filterPredicate)
         // Sequential per subscriber, so an UPDATE is never applied before its CREATE
-        .onEach { block(it) }
+        .onEach {
+            // A handler that throws would otherwise end the subscription and crash the app:
+            // the gateway scope has no exception handler. Skip that one event instead.
+            try {
+                block(it)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                reportHandlerError(E::class.simpleName ?: "event", t)
+            }
+        }
         .launchIn(this)
 }
 
@@ -446,7 +464,13 @@ inline fun DiscordGateway.scheduleOnConnection(
     state.buffer(Channel.UNLIMITED)
         .onEach {
             if (it is DiscordGateway.State.Connected) {
-                block()
+                try {
+                    block()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    reportHandlerError("connection", t)
+                }
             }
         }.launchIn(this)
 }

@@ -69,7 +69,8 @@ data class ApiActivity(
     val syncId: String? = null,
 )
 
-fun DomainActivity.toApi(): ApiActivity {
+/** Null for activity types we don't model, which can't be sent back */
+fun DomainActivity.toApi(): ApiActivity? {
     return when (this) {
         is DomainActivityGame -> ApiActivity(
             type = type.value,
@@ -78,7 +79,7 @@ fun DomainActivity.toApi(): ApiActivity {
             id = id,
             state = state,
             details = details,
-            applicationId = ApiSnowflake(applicationId),
+            applicationId = applicationId?.let(::ApiSnowflake),
             party = party?.toApi(),
             assets = assets?.toApi(),
             secrets = secrets?.toApi(),
@@ -92,7 +93,7 @@ fun DomainActivity.toApi(): ApiActivity {
             url = url,
             state = state,
             details = details,
-            assets = assets.toApi(),
+            assets = assets?.toApi(),
         )
         is DomainActivityListening -> ApiActivity(
             type = type.value,
@@ -103,10 +104,10 @@ fun DomainActivity.toApi(): ApiActivity {
             state = state,
             details = details,
             syncId = syncId,
-            party = party.toApi(),
-            assets = assets.toApi(),
+            party = party?.toApi(),
+            assets = assets?.toApi(),
             metadata = metadata?.toApi(),
-            timestamps = timestamps.toApi(),
+            timestamps = timestamps?.toApi(),
         )
         is DomainActivityCustom -> ApiActivity(
             type = type.value,
@@ -115,8 +116,6 @@ fun DomainActivity.toApi(): ApiActivity {
             state = status,
             emoji = emoji?.toApi(),
         )
-        else -> {
-            throw IllegalArgumentException("Cannot convert an unknown activity type to an api model!")
-        }
+        else -> null
     }
 }

@@ -10,6 +10,7 @@ import coil3.request.crossfade
 import okio.Path.Companion.toOkioPath
 
 import android.app.Application
+import tools.senko.opencord.util.CrashLog
 import tools.senko.opencord.di.*
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -39,6 +40,7 @@ class OpenCord : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
 
         startKoin {
             androidContext(this@OpenCord)

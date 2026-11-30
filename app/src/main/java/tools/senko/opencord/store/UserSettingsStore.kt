@@ -11,6 +11,7 @@ import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.rest.models.user.settings.toApi
 import tools.senko.opencord.rest.service.DiscordApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
@@ -20,6 +21,9 @@ interface UserSettingsStore {
 
     suspend fun getUserSettings(): DomainUserSettings?
     suspend fun updateUserSettings(settings: DomainUserSettingsPartial): DomainUserSettings
+
+    /** Forgets the current account's data, for switching accounts */
+    fun clear()
 }
 
 class UserSettingsStoreImpl(
@@ -33,6 +37,12 @@ class UserSettingsStoreImpl(
 
     override fun observeUserSettings() = events
     override suspend fun getUserSettings() = userSettings
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun clear() {
+        userSettings = null
+        events.resetReplayCache()
+    }
 
     override suspend fun updateUserSettings(settings: DomainUserSettingsPartial): DomainUserSettings {
         return withContext(Dispatchers.IO) {

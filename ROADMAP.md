@@ -16,6 +16,8 @@ Until then versions are 0.x.
 
 ### Accounts and settings
 - [ ] Multi-account: add accounts, switch between them, log out of one
+      (built: each account keeps its own cookies and token, switching resets in-memory state,
+      logging out of one continues with another; still to be tested with two accounts on a phone)
 - [ ] Reworked profile/status sheet (status, custom status, account switcher)
 - [x] Settings: appearance (light/dark/system, dynamic color, pure black)
 - [ ] Settings: message density, notifications, privacy basics

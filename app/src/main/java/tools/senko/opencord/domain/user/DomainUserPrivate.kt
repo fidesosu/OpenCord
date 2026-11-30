@@ -15,7 +15,7 @@ data class DomainUserPrivate(
     val pronouns: String?,
     val mfaEnabled: Boolean,
     val verified: Boolean,
-    val email: String,
+    val email: String?,
     val phone: String?, // TODO: verify this is nullable
     val locale: String,
 ) : DomainUser()

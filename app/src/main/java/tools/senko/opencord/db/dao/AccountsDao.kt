@@ -19,6 +19,10 @@ interface AccountsDao {
     @Query("UPDATE accounts SET locale = :locale WHERE token = :token")
     fun setLocale(token: String, locale: String?)
 
+    /** Discord refreshed the account's token: keep the same row under the new one */
+    @Query("UPDATE accounts SET token = :newToken WHERE token = :oldToken")
+    fun replaceToken(oldToken: String, newToken: String)
+
     /** Updates what's shown for an account, keeping its cookies, fingerprint and locale */
     @Query(
         "UPDATE accounts SET user_id = :userId, username = :username, display_name = :displayName, " +

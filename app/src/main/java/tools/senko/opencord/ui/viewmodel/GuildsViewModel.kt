@@ -118,7 +118,9 @@ class GuildsViewModel(
     init {
         viewModelScope.launch {
             val guilds = guildStore.fetchGuilds() // TODO: don't do anything w/o cache (keep Loading state)
-            val items = guilds.map {
+            // The gateway may have added some already while the cache was read; a guild listed
+            // twice would crash the list (its items are keyed by id)
+            val items = guilds.filter { it.id !in guildItemRefs }.map {
                 GuildItem.Guild(
                     guild = it,
                     selected = persistentGuildId == it.id,
@@ -126,9 +128,12 @@ class GuildsViewModel(
             }
 
             guildItemRefs.putAll(items.asSequence().map { it.data.id to it })
+            val addedEarly = listItems.toList()
+            listItems.clear()
             listItems.add(GuildItem.Header)
             listItems.add(GuildItem.Divider)
             listItems.addAll(items)
+            listItems.addAll(addedEarly)
             state = State.Loaded
         }
 

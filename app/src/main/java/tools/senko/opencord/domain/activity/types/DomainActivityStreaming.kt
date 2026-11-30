@@ -9,11 +9,11 @@ import tools.senko.opencord.domain.activity.DomainActivityAssets
 data class DomainActivityStreaming(
     override val name: String,
     override val createdAt: Long,
-    val id: String,
-    val url: String,
-    val state: String,
-    val details: String,
-    val assets: DomainActivityAssets,
+    val id: String?,
+    val url: String?,
+    val state: String?,
+    val details: String?,
+    val assets: DomainActivityAssets?,
 ) : DomainActivity {
     override val type = ActivityType.Streaming
 }

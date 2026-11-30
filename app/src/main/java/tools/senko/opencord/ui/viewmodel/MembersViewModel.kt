@@ -52,7 +52,9 @@ class MembersViewModel(
         } else if (guildId > 0L) {
             showingDirectMessage = false
             viewModelScope.launch {
-                memberListStore.subscribe(guildId, channelId)
+                // Sent over the gateway, which may be reconnecting; the list just stays as it is
+                runCatching { memberListStore.subscribe(guildId, channelId) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             }
         }
     }

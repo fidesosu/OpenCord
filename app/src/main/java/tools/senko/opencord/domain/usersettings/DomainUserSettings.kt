@@ -44,10 +44,9 @@ data class DomainUserSettings(
 )
 
 fun ApiUserSettings.toDomain(): DomainUserSettings {
-    val domainTheme = DomainThemeSetting.fromValue(theme)
-        ?: throw IllegalArgumentException("Invalid theme $theme")
-    val domainStatus = DomainUserStatus.fromValue(status)
-        ?: throw IllegalArgumentException("Invalid status $status")
+    // Values we don't know (newer themes, odd statuses) fall back instead of failing READY
+    val domainTheme = DomainThemeSetting.fromValue(theme) ?: DomainThemeSetting.Dark
+    val domainStatus = DomainUserStatus.fromValue(status) ?: DomainUserStatus.Online
 
     return DomainUserSettings(
         locale = locale,
@@ -96,10 +95,10 @@ fun ApiUserSettingsPartial.toDomain(): DomainUserSettingsPartial {
         messageDisplayCompact = messageDisplayCompact,
         convertEmoticons = convertEmoticons,
         disableGamesTab = disableGamesTab,
-        theme = theme.map { DomainThemeSetting.fromValue(it)!! },
+        theme = theme.map { DomainThemeSetting.fromValue(it) ?: DomainThemeSetting.Dark },
         developerMode = developerMode,
         detectPlatformAccounts = detectPlatformAccounts,
-        status = status.map { DomainUserStatus.fromValue(it)!! },
+        status = status.map { DomainUserStatus.fromValue(it) ?: DomainUserStatus.Online },
         afkTimeout = afkTimeout,
         timezoneOffset = timezoneOffset,
         streamNotificationsEnabled = streamNotificationsEnabled,

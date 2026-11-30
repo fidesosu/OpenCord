@@ -28,6 +28,9 @@ interface PrivateChannelStore {
 
     /** Like [getChannel], but waits for this session's READY first if it hasn't come yet */
     suspend fun fetchChannel(channelId: Long): DomainPrivateChannel?
+
+    /** Forgets the current account's data, for switching accounts */
+    fun clear()
 }
 
 class PrivateChannelStoreImpl(
@@ -48,6 +51,11 @@ class PrivateChannelStoreImpl(
             withTimeoutOrNull(30_000L) { ready.first { it } }
         }
         return getChannel(channelId)
+    }
+
+    override fun clear() {
+        ready.value = false
+        update { clear() }
     }
 
     private inline fun update(block: MutableMap<Long, DomainPrivateChannel>.() -> Unit) {

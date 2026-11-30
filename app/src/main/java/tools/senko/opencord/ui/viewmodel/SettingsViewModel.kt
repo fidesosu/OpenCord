@@ -8,39 +8,40 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import tools.senko.opencord.db.database.AccountDatabase
-import tools.senko.opencord.db.database.CacheDatabase
 import tools.senko.opencord.domain.user.DomainUser
-import tools.senko.opencord.gateway.DiscordGateway
-import tools.senko.opencord.manager.AccountManager
-import tools.senko.opencord.manager.ActivityManager
+import tools.senko.opencord.manager.AccountSwitcher
 import tools.senko.opencord.manager.AppIcon
 import tools.senko.opencord.manager.AppIconManager
-import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.rest.service.DiscordApiService
 import tools.senko.opencord.store.CurrentUserStore
-import tools.senko.opencord.ui.LoginActivity
 import tools.senko.opencord.util.Logger
 import tools.senko.opencord.util.collectIn
 
 @Stable
 class SettingsViewModel(
     private val api: DiscordApiService,
-    private val gateway: DiscordGateway,
-    private val accountManager: AccountManager,
-    private val accountDatabase: AccountDatabase,
-    private val cacheDatabase: CacheDatabase,
-    private val persistentDataManager: PersistentDataManager,
-    private val activityManager: ActivityManager,
+    private val accountSwitcher: AccountSwitcher,
     private val logger: Logger,
     private val appIconManager: AppIconManager,
     private val appearanceManager: AppearanceManager,
     currentUserStore: CurrentUserStore,
+    private val notificationPrefs: tools.senko.opencord.notifications.NotificationPrefs,
+    private val context: android.content.Context,
 ) : ViewModel() {
+    val notifications = notificationPrefs.settings
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        notificationPrefs.update { it.copy(enabled = enabled) }
+        if (!enabled) setBackgroundConnection(false)
+    }
+
+    fun setBackgroundConnection(enabled: Boolean) {
+        notificationPrefs.update { it.copy(background = enabled) }
+        tools.senko.opencord.notifications.NotificationService.sync(context, enabled)
+    }
+
     val appearance = appearanceManager.settings
 
     fun updateAppearance(transform: (AppearanceSettings) -> AppearanceSettings) =
@@ -66,8 +67,6 @@ class SettingsViewModel(
         isLoggingOut = true
 
         viewModelScope.launch(NonCancellable) {
-            val token = accountManager.currentAccountToken
-
             try {
                 api.logout()
             } catch (e: Exception) {
@@ -75,18 +74,8 @@ class SettingsViewModel(
                 logger.error("Settings", "Logout request failed", e)
             }
 
-            gateway.disconnect()
-
-            withContext(Dispatchers.IO) {
-                token?.let { accountDatabase.accounts().deleteAccount(it) }
-                cacheDatabase.clearAllTables()
-            }
-
-            accountManager.currentAccountToken = null
-            persistentDataManager.persistentGuildId = -1L // the DM list
-            persistentDataManager.setOpenChannel(0L, 0L)
-
-            activityManager.startActivity(LoginActivity::class)
+            // Continues with another saved account, or the login screen if this was the last
+            accountSwitcher.removeCurrentAccount()
         }
     }
 

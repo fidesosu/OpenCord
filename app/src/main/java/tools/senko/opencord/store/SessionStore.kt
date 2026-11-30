@@ -8,6 +8,7 @@ import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.event.SessionsReplaceEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.rest.models.activity.ApiActivity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
@@ -20,6 +21,9 @@ interface SessionStore {
 
     fun getActivities(): List<DomainActivity>?
     fun getCurrentSession(): SessionData?
+
+    /** Forgets the current account's data, for switching accounts */
+    fun clear()
 }
 
 class SessionStoreImpl(
@@ -44,6 +48,14 @@ class SessionStoreImpl(
     override fun observeActivities() = activityEvents
     override fun getActivities() = _activities
     override fun getCurrentSession() = _currentSession
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun clear() {
+        _sessionId = null
+        _currentSession = null
+        _activities = null
+        events.resetReplayCache()
+    }
 
     private suspend fun handleSessionsUpdate(sessions: List<SessionData>) {
         val newSessions = sessions

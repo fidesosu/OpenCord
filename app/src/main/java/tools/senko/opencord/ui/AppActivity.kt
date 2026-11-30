@@ -147,4 +147,9 @@ class AppActivity : ComponentActivity() {
 
         super.onDestroy()
     }
+
+    private companion object {
+        /** Only touched on the main thread */
+        var liveInstances = 0
+    }
 }

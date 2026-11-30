@@ -26,6 +26,12 @@ import kotlinx.coroutines.flow.filterIsInstance
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.ReadyEvent
 import kotlinx.coroutines.withContext
+import tools.senko.opencord.R
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.store.ChatNavigator
+import tools.senko.opencord.rest.body.CreateThreadBody
+import tools.senko.opencord.rest.body.ThreadMessageBody
+import kotlinx.coroutines.CancellationException
 
 @Stable
 class ChatViewModel(
@@ -429,10 +435,17 @@ class ChatViewModel(
                 ?.let { sortedMessages.getOrNull(it)?.reactions?.get(emoji.identifier)?.meReacted }
                 ?: false
 
-            if (meReacted) {
-                api.removeMeReaction(channelId, messageId, emoji)
-            } else {
-                api.addMeReaction(channelId, messageId, emoji)
+            try {
+                if (meReacted) {
+                    api.removeMeReaction(channelId, messageId, emoji)
+                } else {
+                    api.addMeReaction(channelId, messageId, emoji)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                toasts.showToast(R.string.message_error_react)
             }
         }
     }

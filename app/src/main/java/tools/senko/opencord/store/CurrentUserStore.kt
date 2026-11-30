@@ -8,6 +8,7 @@ import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.manager.AccountManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -15,6 +16,9 @@ interface CurrentUserStore {
     fun observeCurrentUser(): Flow<DomainUser>
 
     suspend fun getCurrentUser(): DomainUser?
+
+    /** Forgets the current account's data, for switching accounts */
+    fun clear()
 }
 
 class CurrentUserStoreImpl(
@@ -29,6 +33,12 @@ class CurrentUserStoreImpl(
 
     override fun observeCurrentUser() = events
     override suspend fun getCurrentUser() = currentUser
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun clear() {
+        currentUser = null
+        events.resetReplayCache()
+    }
 
     init {
         gateway.onEvent<ReadyEvent> { event ->

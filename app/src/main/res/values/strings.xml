@@ -62,6 +62,7 @@
     <string name="message_error_delete">Couldn\'t delete the message</string>
     <string name="message_error_pin">Couldn\'t pin the message</string>
     <string name="message_error_unpin">Couldn\'t unpin the message</string>
+    <string name="status_error_update">Couldn\'t change your status</string>
 
     <string name="composer_replying_to">Replying to %1$s</string>
     <string name="composer_editing">Editing message</string>
@@ -110,6 +111,10 @@
     <string name="settings_about">About</string>
     <string name="settings_discord_version">Talks to Discord as Android %1$s (%2$s)</string>
     <string name="settings_source_code">Source code</string>
+    <string name="settings_last_crash">Last crash</string>
+    <string name="settings_last_crash_desc">Tap to see what went wrong and copy it</string>
+    <string name="settings_last_crash_copy">Copy</string>
+    <string name="settings_last_crash_clear">Clear</string>
 
     <string name="timestamp_tomorrow">Tomorrow at %1$s</string>
     <string name="timestamp_today">Today at %1$s</string>

@@ -7,11 +7,15 @@ import tools.senko.opencord.util.DiscordLocale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 interface AccountManager {
     var currentAccountToken: String?
     var locale: String?
     val isLoggedIn: Boolean
+
+    /** Makes [token]'s account current (null: logged out) and loads that account's locale */
+    suspend fun setCurrentAccount(token: String?)
 }
 
 // TODO: refactor this completely
@@ -42,12 +46,19 @@ class AccountManagerImpl(
     override val isLoggedIn: Boolean
         get() = currentAccountToken != null
 
+    override suspend fun setCurrentAccount(token: String?) {
+        currentAccountToken = token
+        _locale = withContext(Dispatchers.IO) { loadLocale(token) }
+    }
+
+    private fun loadLocale(token: String?): String? {
+        return token?.let { accounts.accounts().getAccount(it)?.locale }
+            ?.let { locale -> DiscordLocale.checkDiscordLocale(locale) }
+    }
+
     init {
         scope.launch {
-            _locale = currentAccountToken?.let { token ->
-                accounts.accounts().getAccount(token)?.locale
-                    ?.let { locale -> DiscordLocale.checkDiscordLocale(locale) }
-            }
+            _locale = loadLocale(currentAccountToken)
         }
     }
 

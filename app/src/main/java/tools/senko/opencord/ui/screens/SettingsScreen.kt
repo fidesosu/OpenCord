@@ -37,6 +37,12 @@ import androidx.compose.ui.res.colorResource
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.SettingsViewModel
+import tools.senko.opencord.util.CrashLog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 
 private const val SOURCE_URL = "https://github.com/fidesosu/OpenCord"
 
@@ -48,6 +54,39 @@ fun Settings(
 ) {
     val context = LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
+    var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
+    var showCrash by remember { mutableStateOf(false) }
+
+    val crashText = lastCrash
+    if (showCrash && crashText != null) {
+        val clipboard = LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { showCrash = false },
+            title = { Text(stringResource(R.string.settings_last_crash)) },
+            text = {
+                Text(
+                    text = crashText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(crashText)) }) {
+                    Text(stringResource(R.string.settings_last_crash_copy))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        CrashLog.clear(context)
+                        lastCrash = null
+                        showCrash = false
+                    },
+                ) { Text(stringResource(R.string.settings_last_crash_clear)) }
+            },
+        )
+    }
 
     if (confirmLogout) {
         AlertDialog(
@@ -230,6 +269,14 @@ fun Settings(
                             )
                         },
                     )
+                    if (lastCrash != null) {
+                        HorizontalDivider()
+                        SettingsRow(
+                            title = stringResource(R.string.settings_last_crash),
+                            subtitle = stringResource(R.string.settings_last_crash_desc),
+                            onClick = { showCrash = true },
+                        )
+                    }
                 }
             }
         }

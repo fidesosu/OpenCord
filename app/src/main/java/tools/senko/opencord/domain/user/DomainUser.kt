@@ -64,9 +64,9 @@ fun ApiUser.toDomain(): DomainUser {
             bio = bio,
             flags = (publicFlags ?: 0) or (privateFlags ?: 0),
             pronouns = pronouns,
-            mfaEnabled = mfaEnabled!!,
-            verified = verified!!,
-            email = email!!,
+            mfaEnabled = mfaEnabled ?: false,
+            verified = verified ?: false,
+            email = email, // Phone-only accounts have none
             phone = phone,
             locale = locale,
         )
@@ -79,10 +79,10 @@ fun ApiUser.toDomain(): DomainUser {
             bot = bot,
             bio = bio,
             flags = privateFlags ?: 0,
-            mfaEnabled = mfaEnabled!!,
-            verified = verified!!,
+            mfaEnabled = mfaEnabled ?: false,
+            verified = verified ?: false,
             premium = premium,
-            purchasedFlags = purchasedFlags!!,
+            purchasedFlags = purchasedFlags ?: 0,
         )
         else -> DomainUserPublic(
             id = id.value,

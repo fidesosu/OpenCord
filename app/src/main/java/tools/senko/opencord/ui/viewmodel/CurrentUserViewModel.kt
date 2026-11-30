@@ -33,6 +33,9 @@ import tools.senko.opencord.store.UserSettingsStore
 import tools.senko.opencord.util.collectIn
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+import tools.senko.opencord.manager.ToastManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 
 @Stable
 class CurrentUserViewModel(
@@ -42,7 +45,22 @@ class CurrentUserViewModel(
     private val userSettingsStore: UserSettingsStore,
     private val accountManager: AccountManager,
     private val accountSwitcher: AccountSwitcher,
+    private val toasts: ToastManager,
 ) : ViewModel() {
+
+    /** Status changes go through REST and the gateway; failing shouldn't take the app down */
+    private fun launchStatusUpdate(block: suspend CoroutineScope.() -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+                toasts.showToast(R.string.status_error_update)
+            }
+        }
+    }
     sealed interface State {
         object Loading : State
         object Loaded : State
@@ -90,14 +108,14 @@ class CurrentUserViewModel(
 
     fun setStatus(status: DomainUserStatus) {
         userStatus = status
-        viewModelScope.launch {
+        launchStatusUpdate {
 
             gateway.updatePresence(
                 UpdatePresence(
                     status = status.value,
                     afk = null,
                     since = Clock.System.now().toEpochMilliseconds(),
-                    activities = sessionStore.getActivities()?.map { it.toApi() } ?: return@launch,
+                    activities = sessionStore.getActivities()?.mapNotNull { it.toApi() } ?: return@launchStatusUpdate,
                 ),
             )
 
@@ -110,13 +128,13 @@ class CurrentUserViewModel(
     }
 
     fun setCustomStatus(status: DomainCustomStatus?) {
-        viewModelScope.launch {
+        launchStatusUpdate {
             val currentStatus = sessionStore.getCurrentSession()?.status
-                ?: return@launch
+                ?: return@launchStatusUpdate
             val currentActivities = sessionStore.getActivities()
                 ?.filter { it !is DomainActivityCustom }
                 ?.toMutableList()
-                ?: return@launch
+                ?: return@launchStatusUpdate
 
             userSettingsStore.updateUserSettings(
                 DomainUserSettingsPartial(
@@ -150,7 +168,7 @@ class CurrentUserViewModel(
                     status = currentStatus,
                     since = currentMillis,
                     afk = null,
-                    activities = currentActivities.map { it.toApi() },
+                    activities = currentActivities.mapNotNull { it.toApi() },
                 ),
             )
         }
