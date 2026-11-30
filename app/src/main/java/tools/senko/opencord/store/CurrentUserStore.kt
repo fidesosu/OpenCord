@@ -36,14 +36,15 @@ class CurrentUserStoreImpl(
                 currentUser = it
                 events.emit(it)
 
-                accountDatabase.accounts().insertAccount(
-                    EntityAccount(
-                        token = accountManager.currentAccountToken!!,
-                        userId = it.id,
-                        username = it.username,
-                        discriminator = it.discriminator,
-                        avatarUrl = it.avatarUrl,
-                    ),
+                // An update, not a replace: that would wipe the account's cookies and fingerprint
+                val token = accountManager.currentAccountToken ?: return@also
+                accountDatabase.accounts().updateProfile(
+                    token = token,
+                    userId = it.id,
+                    username = it.username,
+                    displayName = it.globalName,
+                    discriminator = it.discriminator,
+                    avatarUrl = it.avatarUrl,
                 )
             }
         }

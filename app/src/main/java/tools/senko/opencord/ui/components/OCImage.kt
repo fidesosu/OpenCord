@@ -1,8 +1,5 @@
 package tools.senko.opencord.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
@@ -12,26 +9,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
-import coil3.compose.SubcomposeAsyncImage
-import coil3.compose.SubcomposeAsyncImageContent
-import coil3.gif.AnimatedImageDecoder
-import coil3.request.CachePolicy
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.size.Precision
 import coil3.size.Size
-import com.valentinilk.shimmer.shimmer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 
-@OptIn(ExperimentalCoroutinesApi::class)
-private val IMAGE_DISPATCHER = Dispatchers.IO.limitedParallelism(5)
-
+/**
+ * An image from a URL, through the app's shared image loader (see [tools.senko.opencord.OpenCord]),
+ * which caches in memory and on disk.
+ *
+ * @param size the size to decode at; [OCSize.ORIGINAL] decodes at the size the image is laid out
+ * at, never at full resolution.
+ */
 @Composable
 fun OCImage(
     url: String?,
@@ -42,54 +36,30 @@ fun OCImage(
     alpha: Float = DefaultAlpha,
     colorFilter: ColorFilter? = null,
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
-    memoryCaching: Boolean = false,
 ) {
     val context = LocalContext.current
 
-    val model by remember(url, size, memoryCaching) {
-        derivedStateOf {
-            ImageRequest.Builder(context)
-                .data(url)
-                .fetcherCoroutineContext(IMAGE_DISPATCHER)
-                .decoderCoroutineContext(IMAGE_DISPATCHER)
-                .diskCacheKey(url)
-                .diskCachePolicy(CachePolicy.ENABLED)
-                .memoryCachePolicy(if (memoryCaching) CachePolicy.ENABLED else CachePolicy.READ_ONLY)
-                .memoryCacheKey(url)
-                .size(size.size ?: Size.ORIGINAL)
-                .precision(Precision.EXACT)
-                .crossfade(true)
-                .build()
-        }
-    }
-    val imageLoader by remember {
-        derivedStateOf {
-            ImageLoader.Builder(context).components {
-                add(AnimatedImageDecoder.Factory())
-            }.build()
-        }
+    val model = remember(url, size) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .apply {
+                // Without a size, Coil uses the layout size
+                if (size != OCSize.ORIGINAL) size.size?.let { size(it) }
+            }
+            .crossfade(true)
+            .build()
     }
 
-    SubcomposeAsyncImage(
+    val placeholderColor = MaterialTheme.colorScheme.surfaceColorAtElevation(
+        elevation = LocalAbsoluteTonalElevation.current + 2.dp,
+    )
+    val placeholder = remember(placeholderColor) { ColorPainter(placeholderColor) }
+
+    AsyncImage(
         model = model,
         contentDescription = null,
-        imageLoader = imageLoader,
+        placeholder = placeholder,
         modifier = modifier,
-        loading = {
-            Box(
-                modifier = modifier
-                    .background(
-                        MaterialTheme.colorScheme.surfaceColorAtElevation(
-                            elevation = LocalAbsoluteTonalElevation.current + 2.dp,
-                        ),
-                    )
-                    .shimmer()
-                    .fillMaxSize(),
-            )
-        },
-        success = {
-            SubcomposeAsyncImageContent()
-        },
         alignment = alignment,
         contentScale = contentScale,
         alpha = alpha,

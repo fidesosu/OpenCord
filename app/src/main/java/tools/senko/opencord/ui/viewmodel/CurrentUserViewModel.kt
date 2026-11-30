@@ -1,5 +1,13 @@
 package tools.senko.opencord.ui.viewmodel
 
+import kotlinx.coroutines.NonCancellable
+
+import tools.senko.opencord.db.entity.EntityAccount
+
+import tools.senko.opencord.manager.AccountSwitcher
+
+import tools.senko.opencord.manager.AccountManager
+
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -32,6 +40,8 @@ class CurrentUserViewModel(
     private val sessionStore: SessionStore,
     private val currentUserStore: CurrentUserStore,
     private val userSettingsStore: UserSettingsStore,
+    private val accountManager: AccountManager,
+    private val accountSwitcher: AccountSwitcher,
 ) : ViewModel() {
     sealed interface State {
         object Loading : State
@@ -56,15 +66,31 @@ class CurrentUserViewModel(
     var isStreaming by mutableStateOf(false)
         private set
 
-    fun setStatus(@DrawableRes icon: Int) {
+    /** The accounts that can be switched to (the current one included) */
+    var accounts by mutableStateOf<List<EntityAccount>>(emptyList())
+        private set
+
+    val currentToken: String?
+        get() = accountManager.currentAccountToken
+
+    fun loadAccounts() {
         viewModelScope.launch {
-            val status = when (icon) {
-                R.drawable.ic_status_online -> DomainUserStatus.Online
-                R.drawable.ic_status_idle -> DomainUserStatus.Idle
-                R.drawable.ic_status_dnd -> DomainUserStatus.Dnd
-                R.drawable.ic_status_invisible -> DomainUserStatus.Invisible
-                else -> throw IllegalStateException("Unknown status icon!")
-            }
+            accounts = accountSwitcher.getAccounts()
+        }
+    }
+
+    fun switchAccount(token: String) {
+        if (token == currentToken) return
+        accountSwitcher.switchTo(token)
+    }
+
+    fun addAccount() {
+        accountSwitcher.addAccount()
+    }
+
+    fun setStatus(status: DomainUserStatus) {
+        userStatus = status
+        viewModelScope.launch {
 
             gateway.updatePresence(
                 UpdatePresence(

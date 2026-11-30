@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.manager.AccountSwitcher
+
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ class LoginViewModel(
     private val accountManager: AccountManager,
     private val accountDatabase: AccountDatabase,
     private val activityManager: ActivityManager,
+    private val accountSwitcher: AccountSwitcher,
 ) : ViewModel() {
     private var mfaTicket: String? = null
     private var fingerprint: String? = null
@@ -198,8 +201,7 @@ class LoginViewModel(
         fingerprint = null
         cookies = null
 
-        accountManager.currentAccountToken = token
-        activityManager.startActivity(AppActivity::class)
+        accountSwitcher.switchTo(token)
     }
 
     private suspend fun getFingerprint(): String {

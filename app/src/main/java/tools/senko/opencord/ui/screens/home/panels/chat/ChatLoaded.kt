@@ -1,5 +1,13 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import tools.senko.opencord.ui.components.attachment.AttachmentVideoPreview
+
+import tools.senko.opencord.ui.screens.media.ViewerMedia
+
+import tools.senko.opencord.ui.screens.media.MediaViewerData
+
+import tools.senko.opencord.ui.screens.media.LocalMediaViewer
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,6 +55,14 @@ fun ChatLoaded(
 ) {
     val listState = rememberLazyListState() // TODO: scroll to target message if jumping
     var messageMenuTarget by remember { mutableStateOf<Long?>(null) }
+    val mediaViewer = LocalMediaViewer.current
+
+    /** Opens the viewer on [url], with all of the message's media to swipe through */
+    fun openMedia(message: DomainMessageRegular, url: String) {
+        val media = message.viewerMedia()
+        val index = media.indexOfFirst { it.url == url }.coerceAtLeast(0)
+        if (media.isNotEmpty()) mediaViewer(MediaViewerData(media, index))
+    }
 
     // Follow new messages while looking at the newest ones. The list keeps its position by
     // key, so a message added at the bottom would otherwise appear just below the screen.
@@ -72,7 +88,11 @@ fun ChatLoaded(
         modifier = modifier,
         reverseLayout = true,
     ) {
-        items(viewModel.sortedMessages, key = { it.message.id }) { item ->
+        items(
+            items = viewModel.sortedMessages,
+            key = { it.message.id },
+            contentType = { it.message::class },
+        ) { item ->
             when (val message = item.message) {
                 is DomainMessageRegular -> {
                     val messageReactions by remember {
@@ -153,6 +173,7 @@ fun ChatLoaded(
                                         width = media.width ?: 500,
                                         height = media.height ?: 500,
                                         modifier = Modifier.heightIn(max = 400.dp),
+                                        onClick = { openMedia(message, media.url) },
                                     )
                                 } else if (embed.isSpotifyEmbed) {
                                     SpotifyEmbed(
@@ -252,14 +273,20 @@ fun ChatLoaded(
                                             url = attachment.proxyUrl,
                                             width = attachment.width,
                                             height = attachment.height,
+                                            onClick = { openMedia(message, attachment.url) },
                                         )
                                     }
                                     is DomainVideoAttachment -> {
-                                        AttachmentVideo(
-                                            url = attachment.url,
+                                        AttachmentVideoPreview(
+                                            proxyUrl = attachment.proxyUrl,
+                                            onClick = { openMedia(message, attachment.url) },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .aspectRatio(attachment.width.toFloat() / attachment.height.toFloat()),
+                                                .heightIn(max = 400.dp)
+                                                .aspectRatio(
+                                                    ratio = attachment.width.toFloat() / attachment.height.coerceAtLeast(1).toFloat(),
+                                                    matchHeightConstraintsFirst = true,
+                                                ),
                                         )
                                     }
                                     else -> {}
@@ -287,7 +314,6 @@ fun ChatLoaded(
                                                 OCImage(
                                                     url = reaction.emoji.url,
                                                     size = OCSize(64, 64),
-                                                    memoryCaching = true,
                                                     modifier = Modifier
                                                         .size(18.dp),
                                                 )
@@ -312,3 +338,19 @@ fun ChatLoaded(
  * the link. Off like in the official client; meant to become a setting.
  */
 private const val SHOW_MEDIA_LINKS = false
+
+/** The message's pictures and videos (attachments and media embeds), for the media viewer */
+private fun DomainMessageRegular.viewerMedia(): List<ViewerMedia> {
+    val fromAttachments = attachments.mapNotNull {
+        when (it) {
+            is DomainPictureAttachment -> ViewerMedia(it.url, isVideo = false, it.width, it.height, it.filename)
+            is DomainVideoAttachment -> ViewerMedia(it.url, isVideo = true, it.width, it.height, it.filename)
+            else -> null
+        }
+    }
+    val fromEmbeds = embeds
+        .filter { it.isMediaOnly && !it.isVideoOnlyEmbed }
+        .mapNotNull { it.image ?: it.thumbnail }
+        .map { ViewerMedia(it.url, isVideo = false, it.width ?: 0, it.height ?: 0, filename = null) }
+    return fromAttachments + fromEmbeds
+}

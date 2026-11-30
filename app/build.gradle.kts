@@ -68,6 +68,14 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
+        debug {
+            // Signed like release when the keystore is set up, so debug and release builds install
+            // over each other without losing the app's data (falls back to the debug key, e.g. on CI)
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile?.exists() == true && System.getenv("KEYSTORE_PASSWORD") != null) {
+                signingConfig = releaseSigning
+            }
+        }
     }
 
     compileOptions {

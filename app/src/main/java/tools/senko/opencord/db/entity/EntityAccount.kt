@@ -18,6 +18,10 @@ data class EntityAccount(
     @ColumnInfo(name = "username")
     val username: String? = null,
 
+    /** The global display name, if the user has one */
+    @ColumnInfo(name = "display_name")
+    val displayName: String? = null,
+
     @ColumnInfo(name = "discriminator")
     val discriminator: String? = null,
 

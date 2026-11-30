@@ -86,7 +86,8 @@ class AccountCookieManagerImpl(
     }
 
     private suspend fun loadCookies() {
-        val stringCookies = accountDatabase.accounts().getCookies(accountManager.currentAccountToken!!)
+        val token = accountManager.currentAccountToken ?: return // Logged out
+        val stringCookies = accountDatabase.accounts().getCookies(token)
             ?: return
 
         val cookies = stringCookies.split(",")
@@ -108,7 +109,8 @@ class AccountCookieManagerImpl(
                 }
             }
 
-            accountDatabase.accounts().setCookies(accountManager.currentAccountToken!!, stringCookies)
+            val token = accountManager.currentAccountToken ?: return@launch
+            accountDatabase.accounts().setCookies(token, stringCookies)
         }
     }
 }

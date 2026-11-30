@@ -78,7 +78,6 @@ fun ChannelsListLoaded(
                 if (bannerUrl != null) {
                     OCImage(
                         url = bannerUrl,
-                        memoryCaching = true,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillParentMaxWidth()

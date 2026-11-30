@@ -1,5 +1,11 @@
 package tools.senko.opencord.ui
 
+import tools.senko.opencord.ui.screens.media.MediaViewerScreen
+
+import tools.senko.opencord.ui.screens.media.LocalMediaViewer
+
+import androidx.compose.runtime.CompositionLocalProvider
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -59,6 +65,9 @@ class AppActivity : ComponentActivity() {
             OpenCordTheme {
                 SystemBarsControl()
 
+                CompositionLocalProvider(
+                    LocalMediaViewer provides { data -> nav.navigate(AppDestination.MediaViewer(data)) },
+                ) {
                 AnimatedNavHost(
                     controller = nav,
                     emptyBackstackPlaceholder = { nav.navigate(AppDestination.Main) },
@@ -115,15 +124,25 @@ class AppActivity : ComponentActivity() {
                                 .imePadding(),
                             onBackClick = { nav.back(this@AppActivity) },
                         )
+
+                        is AppDestination.MediaViewer -> MediaViewerScreen(
+                            data = dest.data,
+                            onBackClick = { nav.back(this@AppActivity) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
+                }
                 }
             }
         }
     }
 
     override fun onDestroy() {
-        scope.launch(Dispatchers.IO) {
-            get<DiscordGateway>().disconnect()
+        // Rotating or resizing recreates the activity; the connection should survive that
+        if (!isChangingConfigurations) {
+            scope.launch(Dispatchers.IO) {
+                get<DiscordGateway>().disconnect()
+            }
         }
 
         super.onDestroy()

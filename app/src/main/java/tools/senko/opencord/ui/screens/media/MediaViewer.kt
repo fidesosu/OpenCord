@@ -1,0 +1,257 @@
+package tools.senko.opencord.ui.screens.media
+
+import android.content.Intent
+import android.os.Parcelable
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.launch
+import kotlinx.parcelize.Parcelize
+import org.koin.compose.koinInject
+import tools.senko.opencord.R
+import tools.senko.opencord.manager.DownloadManager
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.ui.components.OCImage
+import tools.senko.opencord.ui.components.OCSize
+import kotlin.math.min
+
+@Parcelize
+@Immutable
+data class ViewerMedia(
+    val url: String,
+    val isVideo: Boolean,
+    val width: Int,
+    val height: Int,
+    val filename: String?,
+) : Parcelable
+
+@Parcelize
+@Immutable
+data class MediaViewerData(
+    val media: List<ViewerMedia>,
+    val startIndex: Int,
+) : Parcelable
+
+/**
+ * Opens the media viewer. Provided by the activity, so anything showing media (messages,
+ * embeds, later plugins) can open it without passing callbacks through every screen.
+ */
+val LocalMediaViewer = staticCompositionLocalOf<(MediaViewerData) -> Unit> { {} }
+
+private const val MAX_SCALE = 5f
+
+@Composable
+fun MediaViewerScreen(
+    data: MediaViewerData,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val downloads: DownloadManager = koinInject()
+    val toasts: ToastManager = koinInject()
+    val scope = rememberCoroutineScope()
+
+    val pagerState = rememberPagerState(initialPage = data.startIndex) { data.media.size }
+    var zoomed by remember { mutableStateOf(false) }
+    var showControls by remember { mutableStateOf(true) }
+    val current = data.media[pagerState.currentPage]
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !zoomed,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val media = data.media[page]
+            if (media.isVideo) {
+                VideoPage(
+                    url = media.url,
+                    active = page == pagerState.currentPage,
+                )
+            } else {
+                ZoomableImagePage(
+                    media = media,
+                    onZoomChange = { if (page == pagerState.currentPage) zoomed = it },
+                    onTap = { showControls = !showControls },
+                )
+            }
+        }
+
+        if (showControls) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.55f),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Close")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = current.filename ?: current.url.substringAfterLast('/').substringBefore('?'),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (data.media.size > 1) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${data.media.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                toasts.showToast("Downloading…")
+                                try {
+                                    downloads.downloadToDownloads(current.url.toUri(), current.filename)
+                                    toasts.showToast("Saved to Downloads")
+                                } catch (e: Exception) {
+                                    toasts.showToast("Download failed")
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_download), contentDescription = "Download")
+                    }
+                    IconButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, current.url.toUri())
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_link), contentDescription = "Open in browser")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImagePage(
+    media: ViewerMedia,
+    onZoomChange: (Boolean) -> Unit,
+    onTap: () -> Unit,
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    fun update(newScale: Float, newOffset: Offset) {
+        scale = newScale.coerceIn(1f, MAX_SCALE)
+        offset = if (scale == 1f) Offset.Zero else newOffset
+        onZoomChange(scale > 1f)
+    }
+
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        update(scale * zoomChange, offset + panChange * scale)
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { if (scale > 1f) update(1f, Offset.Zero) else update(2.5f, Offset.Zero) },
+                )
+            }
+            // Panning only while zoomed, so swipes go to the pager otherwise
+            .transformable(state = transformState, canPan = { scale > 1f }),
+    ) {
+        OCImage(
+            url = media.url,
+            // Decode at the real resolution (capped), so zooming in stays sharp
+            size = OCSize(min(media.width, 4096).coerceAtLeast(1), min(media.height, 4096).coerceAtLeast(1)),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+        )
+    }
+}
+
+@Composable
+private fun VideoPage(
+    url: String,
+    active: Boolean,
+) {
+    val context = LocalContext.current
+    val player = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = Player.REPEAT_MODE_ONE
+            prepare()
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+
+    // Only the page being looked at plays
+    LaunchedEffect(active) {
+        player.playWhenReady = active
+    }
+
+    AndroidView(
+        factory = {
+            PlayerView(it).apply {
+                this.player = player
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                setShowNextButton(false)
+                setShowPreviousButton(false)
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
+}

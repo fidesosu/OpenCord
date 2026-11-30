@@ -52,6 +52,7 @@ val databaseModule = module {
 
         val db = Room
             .databaseBuilder(context, AccountDatabase::class.java, dbPath)
+            .addMigrations(*AccountDatabase.MIGRATIONS)
             .installLogging(logger, "AccountDatabase")
 
         return db.build()

@@ -22,6 +22,9 @@ sealed interface AppDestination : Parcelable {
 
     @Parcelize
     data class Pins(val data: PinsScreenData) : AppDestination
+
+    @Parcelize
+    data class MediaViewer(val data: tools.senko.opencord.ui.screens.media.MediaViewerData) : AppDestination
 }
 
 @Parcelize

@@ -19,11 +19,28 @@ interface AccountsDao {
     @Query("UPDATE accounts SET locale = :locale WHERE token = :token")
     fun setLocale(token: String, locale: String?)
 
+    /** Updates what's shown for an account, keeping its cookies, fingerprint and locale */
+    @Query(
+        "UPDATE accounts SET user_id = :userId, username = :username, display_name = :displayName, " +
+            "discriminator = :discriminator, avatar_url = :avatarUrl WHERE token = :token",
+    )
+    fun updateProfile(
+        token: String,
+        userId: Long,
+        username: String,
+        displayName: String?,
+        discriminator: String,
+        avatarUrl: String,
+    )
+
     // --------------- Deletes ---------------
     @Query("DELETE FROM accounts WHERE token = :token")
     fun deleteAccount(token: String)
 
     // --------------- Queries ---------------
+    @Query("SELECT * FROM accounts")
+    fun getAccounts(): List<EntityAccount>
+
     @Query("SELECT * FROM accounts WHERE token = :token LIMIT 1")
     fun getAccount(token: String): EntityAccount?
 
