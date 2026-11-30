@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.github.materiiapps.partial.*
 import tools.senko.opencord.BuildConfig
 import tools.senko.opencord.db.entity.message.EntityMessage
+import tools.senko.opencord.db.entity.message.toIdList
 import tools.senko.opencord.domain.attachment.DomainAttachment
 import tools.senko.opencord.domain.attachment.toDomain
 import tools.senko.opencord.domain.embed.DomainEmbed
@@ -24,6 +25,7 @@ import kotlin.time.Instant
     children = [
         DomainMessageRegular::class,
         DomainMessageMemberJoin::class,
+        DomainMessageSystem::class,
         DomainMessageUnknown::class,
     ],
 )
@@ -72,6 +74,8 @@ fun ApiMessage.toDomain(): DomainMessage {
                 referencedMessage = referencedMessage?.toDomain(),
                 mentionEveryone = mentionEveryone,
                 mentions = mentions.map { it.toDomain() },
+                mentionRoles = mentionRoles.map { it.value },
+                extras = extras,
             )
         }
         ApiMessageType.GuildMemberJoin -> {
@@ -85,7 +89,17 @@ fun ApiMessage.toDomain(): DomainMessage {
                 author = author.toDomain(),
             )
         }
-        ApiMessageType.Unknown -> DomainMessageUnknown(
+        else -> if (type.isSystem) DomainMessageSystem(
+            id = id.value,
+            content = content,
+            channelId = channelId.value,
+            guildId = guildId?.value,
+            timestamp = timestamp,
+            pinned = pinned,
+            author = author.toDomain(),
+            kind = type,
+            mentions = mentions.map { it.toDomain() },
+        ) else DomainMessageUnknown(
             id = id.value,
             content = content,
             channelId = channelId.value,
@@ -116,6 +130,8 @@ fun ApiMessagePartial.toDomain(): DomainMessagePartial {
                 referencedMessage = referencedMessage.map { it?.toDomain() },
                 mentionEveryone = mentionEveryone,
                 mentions = mentions.map { it.map { it.toDomain() } },
+                mentionRoles = mentionRoles.map { it.map { r -> r.value } },
+                extras = partialExtras(),
             )
         }
         ApiMessageType.GuildMemberJoin -> {
@@ -129,7 +145,17 @@ fun ApiMessagePartial.toDomain(): DomainMessagePartial {
                 pinned = pinned,
             )
         }
-        ApiMessageType.Unknown, null -> DomainMessageUnknownPartial(
+        else -> if (type?.isSystem == true) DomainMessageSystemPartial(
+            id = id.value,
+            channelId = channelId.value,
+            guildId = guildId.map { it?.value },
+            content = content,
+            author = author.map { it.toDomain() },
+            timestamp = timestamp,
+            pinned = pinned,
+            kind = partial(type),
+            mentions = mentions.map { it.map { it.toDomain() } },
+        ) else DomainMessageUnknownPartial(
             id = id.value,
             channelId = channelId.value,
             guildId = guildId.map { it?.value },
@@ -146,6 +172,7 @@ fun EntityMessage.toDomain(
     referencedMessage: DomainMessage?,
     embeds: List<DomainEmbed>?,
     attachments: List<DomainAttachment>?,
+    mentions: List<DomainUser> = emptyList(),
 ): DomainMessage {
     return when (val type = ApiMessageType.fromValue(type)) {
         ApiMessageType.Default, ApiMessageType.Reply,
@@ -164,8 +191,9 @@ fun EntityMessage.toDomain(
                 isReply = type == ApiMessageType.Reply,
                 referencedMessage = referencedMessage,
                 mentionEveryone = mentionsEveryone,
-//                mentions = mentions.map { it.toDomain() },
-                mentions = emptyList(),
+                mentions = mentions,
+                mentionRoles = mentionRoleIds.toIdList(),
+                extras = ApiMessageExtras.fromJson(extrasJson),
             )
         }
         ApiMessageType.GuildMemberJoin -> {
@@ -179,7 +207,17 @@ fun EntityMessage.toDomain(
                 author = author,
             )
         }
-        ApiMessageType.Unknown, null -> DomainMessageUnknown(
+        else -> if (type?.isSystem == true) DomainMessageSystem(
+            id = id,
+            content = content,
+            channelId = channelId,
+            guildId = guildId,
+            timestamp = Instant.fromEpochMilliseconds(timestamp),
+            pinned = pinned,
+            author = author,
+            kind = type,
+            mentions = mentions,
+        ) else DomainMessageUnknown(
             id = id,
             content = content,
             channelId = channelId,

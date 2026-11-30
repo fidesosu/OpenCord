@@ -21,6 +21,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -121,7 +124,7 @@ fun MediaViewerScreen(
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     IconButton(onClick = onBackClick) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Close")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.media_close))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -140,17 +143,17 @@ fun MediaViewerScreen(
                     IconButton(
                         onClick = {
                             scope.launch {
-                                toasts.showToast("Downloading…")
+                                toasts.showToast(R.string.media_downloading)
                                 try {
                                     downloads.downloadToDownloads(current.url.toUri(), current.filename)
-                                    toasts.showToast("Saved to Downloads")
+                                    toasts.showToast(R.string.media_saved)
                                 } catch (e: Exception) {
-                                    toasts.showToast("Download failed")
+                                    toasts.showToast(R.string.media_download_failed)
                                 }
                             }
                         },
                     ) {
-                        Icon(painterResource(R.drawable.ic_download), contentDescription = "Download")
+                        Icon(painterResource(R.drawable.ic_download), contentDescription = stringResource(R.string.media_download))
                     }
                     IconButton(
                         onClick = {
@@ -160,7 +163,19 @@ fun MediaViewerScreen(
                             )
                         },
                     ) {
-                        Icon(painterResource(R.drawable.ic_link), contentDescription = "Open in browser")
+                        Icon(painterResource(R.drawable.ic_link), contentDescription = stringResource(R.string.media_open_browser))
+                    }
+                    IconButton(
+                        onClick = {
+                            val share = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, current.url)
+                            context.startActivity(
+                                Intent.createChooser(share, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        },
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.media_share))
                     }
                 }
             }

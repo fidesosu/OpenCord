@@ -48,8 +48,17 @@ data class EntityMessage(
     @ColumnInfo(name = "mentions_everyone")
     val mentionsEveryone: Boolean,
 
-    // TODO: add user mentions
-    // TODO: add role mentions
+    /** Mentioned user ids, comma-separated (the users themselves are in the users table) */
+    @ColumnInfo(name = "mention_ids", defaultValue = "")
+    val mentionIds: String = "",
+
+    /** A forward, stickers or a poll (ApiMessageExtras as JSON), when the message has them */
+    @ColumnInfo(name = "extras_json")
+    val extrasJson: String? = null,
+
+    /** Mentioned role ids, comma-separated */
+    @ColumnInfo(name = "mention_role_ids", defaultValue = "")
+    val mentionRoleIds: String = "",
 
     // -------- OpenCord data -------- //
 //    @ColumnInfo(name = "deleted")
@@ -76,7 +85,14 @@ fun ApiMessage.toEntity(): EntityMessage {
         editedTimestamp = editedTimestamp?.toEpochMilliseconds(),
         referencedMessageId = referencedMessage?.id?.value,
         mentionsEveryone = mentionEveryone,
+        mentionIds = mentions.joinToString(",") { it.id.value.toString() },
+        mentionRoleIds = mentionRoles.joinToString(",") { it.value.toString() },
+        extrasJson = extras?.toJson(),
         hasAttachments = attachments.isNotEmpty(),
         hasEmbeds = embeds.isNotEmpty(),
     )
 }
+
+/** Parses a comma-separated id column */
+fun String.toIdList(): List<Long> =
+    if (isEmpty()) emptyList() else split(',').mapNotNull { it.toLongOrNull() }

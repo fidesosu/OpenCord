@@ -15,7 +15,7 @@ import tools.senko.opencord.db.entity.reactions.EntityReaction
 import tools.senko.opencord.db.entity.user.EntityUser
 
 @Database(
-    version = 2,
+    version = 5,
     entities = [
         EntityChannel::class,
         EntityGuild::class,

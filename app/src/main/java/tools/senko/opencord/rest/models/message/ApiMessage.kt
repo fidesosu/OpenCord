@@ -4,6 +4,7 @@ import com.github.materiiapps.partial.Partialize
 import com.github.materiiapps.partial.Required
 import tools.senko.opencord.domain.message.DomainMessage
 import tools.senko.opencord.domain.message.DomainMessageMemberJoin
+import tools.senko.opencord.domain.message.DomainMessageSystem
 import tools.senko.opencord.domain.message.DomainMessageRegular
 import tools.senko.opencord.rest.models.ApiAttachment
 import tools.senko.opencord.rest.models.ApiSnowflake
@@ -61,15 +62,26 @@ data class ApiMessage(
     @SerialName("mention_everyone")
     val mentionEveryone: Boolean,
 
-    // TODO: add mention role support
-//    @SerialName("mention_roles")
-//    val mentionRoles: List<ApiRole>,
+    @SerialName("mention_roles")
+    val mentionRoles: List<ApiSnowflake> = emptyList(),
 
     @SerialName("mentions")
     val mentions: List<ApiUser>,
 
     @SerialName("reactions")
     val reactions: List<ApiReaction>? = null,
+
+    @SerialName("message_reference")
+    val messageReference: ApiMessageReference? = null,
+
+    @SerialName("message_snapshots")
+    val messageSnapshots: List<ApiMessageSnapshot>? = null,
+
+    @SerialName("sticker_items")
+    val stickerItems: List<ApiStickerItem>? = null,
+
+    @SerialName("poll")
+    val poll: ApiPoll? = null,
 
     // Only present on messages sent by self from gateway
     @SerialName("nonce")
@@ -91,7 +103,26 @@ fun DomainMessage.toApi(): ApiMessage {
             type = if (isReply) ApiMessageType.Reply else ApiMessageType.Default,
             referencedMessage = referencedMessage?.toApi(),
             mentionEveryone = mentionEveryone,
-//            mentionRoles = mentionRoles.map { it.toApi() },
+            mentionRoles = mentionRoles.map { ApiSnowflake(it) },
+            mentions = mentions.map { it.toApi() },
+            messageReference = extras?.reference,
+            messageSnapshots = extras?.snapshots,
+            stickerItems = extras?.stickers,
+            poll = extras?.poll,
+        )
+        is DomainMessageSystem -> ApiMessage(
+            id = ApiSnowflake(id),
+            channelId = ApiSnowflake(channelId),
+            timestamp = timestamp,
+            pinned = pinned,
+            editedTimestamp = null,
+            content = content,
+            author = author.toApi(),
+            attachments = emptyList(),
+            embeds = emptyList(),
+            type = kind,
+            referencedMessage = null,
+            mentionEveryone = false,
             mentions = mentions.map { it.toApi() },
         )
         is DomainMessageMemberJoin -> ApiMessage(
@@ -107,7 +138,6 @@ fun DomainMessage.toApi(): ApiMessage {
             type = ApiMessageType.GuildMemberJoin,
             referencedMessage = null,
             mentionEveryone = false,
-//            mentionRoles = emptyList(),
             mentions = emptyList(),
         )
         else -> ApiMessage(
@@ -120,11 +150,19 @@ fun DomainMessage.toApi(): ApiMessage {
             author = author.toApi(),
             attachments = emptyList(),
             embeds = emptyList(),
-            type = ApiMessageType.GuildMemberJoin,
+            type = ApiMessageType.Unknown,
             referencedMessage = null,
             mentionEveryone = false,
-//            mentionRoles = emptyList(),
             mentions = emptyList(),
         )
     }
 }
+
+/** The message's optional parts, or null when it has none */
+val ApiMessage.extras: ApiMessageExtras?
+    get() = ApiMessageExtras(
+        reference = messageReference,
+        snapshots = messageSnapshots.orEmpty(),
+        stickers = stickerItems.orEmpty(),
+        poll = poll,
+    ).takeUnless { it.isEmpty }

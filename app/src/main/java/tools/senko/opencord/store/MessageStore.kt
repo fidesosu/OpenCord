@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import tools.senko.opencord.db.database.CacheDatabase
 import tools.senko.opencord.db.entity.message.EntityMessage
 import tools.senko.opencord.db.entity.message.toEntity
+import tools.senko.opencord.db.entity.message.toIdList
 import tools.senko.opencord.db.entity.reactions.toEntity
 import tools.senko.opencord.db.entity.user.toEntity
 import tools.senko.opencord.domain.attachment.toDomain
@@ -21,6 +22,7 @@ import tools.senko.opencord.gateway.event.MessageUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.rest.models.message.ApiMessage
+import tools.senko.opencord.rest.models.ApiSnowflake
 import tools.senko.opencord.rest.models.message.toApi
 import tools.senko.opencord.rest.service.DiscordApiService
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +105,13 @@ class MessageStoreImpl(
                 cache.embeds().getEmbeds(message.id)
             }
 
+            val mentions = message.mentionIds.toIdList().mapNotNull { id ->
+                cachedUsers.computeIfAbsent(id) { cache.users().getUser(id)?.toDomain() }
+            }
+
             message.toDomain(
                 author = author,
+                mentions = mentions,
                 referencedMessage = referencedMessage?.let {
                     constructDomainMessage(it, cachedUsers)
                 },
@@ -114,12 +121,23 @@ class MessageStoreImpl(
         }
     }
 
+    /**
+     * Messages fetched over REST don't say which guild they're in; without it they'd look
+     * like DM messages (wrong links, wrong permission checks), so it's taken from the channel.
+     */
+    private fun List<ApiMessage>.withGuild(channelId: Long): List<ApiMessage> {
+        if (all { it.guildId != null }) return this
+        val guildId = cache.channels().getChannel(channelId)?.guildId ?: return this
+        return map { if (it.guildId == null) it.copy(guildId = ApiSnowflake(guildId)) else it }
+    }
+
     private suspend fun storeMessages(messages: List<ApiMessage>) {
         cache.withTransaction {
             cache.users().apply {
                 val users = messages
-                    .distinctBy { it.author.id }
-                    .map { it.author.toEntity() }
+                    .flatMap { listOf(it.author) + it.mentions }
+                    .distinctBy { it.id }
+                    .map { it.toEntity() }
 
                 insertUsers(users)
             }
@@ -164,7 +182,7 @@ class MessageStoreImpl(
                 cache.messages().getPinnedMessages(channelId)
                     .mapNotNull { constructDomainMessage(it) }
             } else {
-                val messages = api.getChannelPins(channelId)
+                val messages = api.getChannelPins(channelId).withGuild(channelId)
 
                 storeMessages(messages)
                 cache.channels().setChannelPinsStored(channelId, true)
@@ -201,7 +219,7 @@ class MessageStoreImpl(
                     before = before,
                     around = around,
                     after = after,
-                )
+                ).withGuild(channelId)
 
                 storeMessages(messages)
                 if (isLatestPage) freshChannels += channelId

@@ -29,8 +29,11 @@ data class DomainMessageRegular(
     val isReply: Boolean,
     val referencedMessage: DomainMessage?,
     val mentionEveryone: Boolean,
-//    val mentionedRoles: List<DomainRole>,
     val mentions: List<DomainUser>,
+    /** Ids of the roles mentioned with <@&id> */
+    val mentionRoles: List<Long> = emptyList(),
+    /** A forward, stickers or a poll, when the message has them */
+    val extras: ApiMessageExtras? = null,
 ) : DomainMessage, KoinComponent {
     override val contentRendered by lazy {
         render(

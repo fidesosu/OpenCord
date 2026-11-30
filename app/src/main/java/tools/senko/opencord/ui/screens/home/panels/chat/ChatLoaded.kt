@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import tools.senko.opencord.R
 import tools.senko.opencord.domain.attachment.DomainPictureAttachment
+import tools.senko.opencord.domain.attachment.DomainFileAttachment
+import tools.senko.opencord.ui.components.attachment.AttachmentFile
 import tools.senko.opencord.domain.attachment.DomainVideoAttachment
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
@@ -69,7 +71,7 @@ fun ChatLoaded(
     modifier: Modifier = Modifier,
     onUsernameClicked: ((userId: Long) -> Unit)? = null,
 ) {
-    val listState = rememberLazyListState() // TODO: scroll to target message if jumping
+    val listState = rememberLazyListState()
     var messageMenuTarget by remember { mutableStateOf<Long?>(null) }
     val mediaViewer = LocalMediaViewer.current
 
@@ -351,6 +353,13 @@ fun ChatLoaded(
                                                         ),
                                                 )
                                             }
+                                            is DomainFileAttachment -> {
+                                                AttachmentFile(
+                                                    url = attachment.url,
+                                                    filename = attachment.filename,
+                                                    size = attachment.size,
+                                                )
+                                            }
                                             else -> {}
                                         }
                                     }
@@ -394,7 +403,13 @@ fun ChatLoaded(
                                 timestamp = message.formattedTimestamp,
                             )
                         }
-                        // TODO: render other message types
+                        is DomainMessageSystem -> {
+                            ChatSystemMessage(
+                                text = systemMessageText(message),
+                                timestamp = message.formattedTimestamp,
+                                icon = systemMessageIcon(message),
+                            )
+                        }
                         else -> {}
                     }
                 }

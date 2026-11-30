@@ -1,5 +1,10 @@
 package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
+import tools.senko.opencord.domain.message.DomainMessageMemberJoin
+import tools.senko.opencord.domain.message.DomainMessageSystem
+import tools.senko.opencord.ui.screens.home.panels.chat.ChatSystemMessage
+import tools.senko.opencord.ui.screens.home.panels.chat.systemMessageIcon
+import tools.senko.opencord.ui.screens.home.panels.chat.systemMessageText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +58,7 @@ fun MessageMenuPreviewMessage(
                             },
                             content = {
                                 MessageReferencedContent(
-                                    text = message.contentRendered,
+                                    text = referencedMessage.contentRendered,
                                 )
                             },
                         )
@@ -93,7 +98,17 @@ fun MessageMenuPreviewMessage(
                 },
             )
         }
-        // TODO: render other message types
+        is DomainMessageMemberJoin -> ChatSystemMessage(
+            text = stringResource(R.string.chat_member_joined, message.author.displayName),
+            timestamp = message.formattedTimestamp,
+            modifier = modifier,
+        )
+        is DomainMessageSystem -> ChatSystemMessage(
+            text = systemMessageText(message),
+            timestamp = message.formattedTimestamp,
+            icon = systemMessageIcon(message),
+            modifier = modifier,
+        )
         else -> {}
     }
 }

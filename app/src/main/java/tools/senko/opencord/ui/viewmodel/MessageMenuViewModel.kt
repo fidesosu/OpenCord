@@ -182,7 +182,7 @@ class MessageMenuViewModel(
             )
 
             val own = currentUser.id == message.author.id
-            val isDm = message.guildId == null
+            val isDm = message.guildId == null && permissions.guildOf(message.channelId) == null
             val canManage = !isDm && permissions.can(message.channelId, DomainPermission.MANAGE_MESSAGES)
             val canPin = isDm || canManage ||
                 (permissions.channelPermissions(message.channelId) ?: 0L) and PIN_MESSAGES != 0L
@@ -193,7 +193,11 @@ class MessageMenuViewModel(
                 else -> PinState.Pinnable
             }
             isDeletable = own || canManage
-            isEditable = own
+            isEditable = own && message is DomainMessageRegular
+            val channel = channels.fetchChannel(message.channelId)
+            canCreateThread = message is DomainMessageRegular && !isDm &&
+                (channel is DomainTextChannel || channel is DomainAnnouncementChannel) &&
+                permissions.can(message.channelId, DomainPermission.CREATE_PUBLIC_THREADS)
             this@MessageMenuViewModel.message = message
             state = State.Loaded
         }
@@ -211,7 +215,7 @@ class MessageMenuViewModel(
 
             val own = user.id == message?.author?.id
             isDeletable = own || isDeletable
-            isEditable = own
+            isEditable = own && message is DomainMessageRegular
         }
     }
 }

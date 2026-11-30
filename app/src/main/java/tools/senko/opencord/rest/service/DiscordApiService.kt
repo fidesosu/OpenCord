@@ -140,7 +140,7 @@ class DiscordApiServiceImpl(
                         URLEncoder.encode(reason.take(512), Charsets.UTF_8.name),
                     )
                 }
-            }
+            }.expectSuccess()
         }
     }
 
@@ -198,7 +198,7 @@ class DiscordApiServiceImpl(
     override suspend fun removeMeReaction(channelId: Long, messageId: Long, emoji: DomainEmoji) {
         withContext(Dispatchers.IO) {
             val url = getModifyReactionUrl(channelId, messageId, emoji, "@me")
-            client.delete(url)
+            client.delete(url).expectSuccess()
         }
     }
 

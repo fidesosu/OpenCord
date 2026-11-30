@@ -1,6 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -175,7 +176,12 @@ fun ChatJumpToPresentButton(visible: Boolean, onClick: () -> Unit, modifier: Mod
 
 /** A one-line event in the chat, like someone joining */
 @Composable
-fun ChatSystemMessage(text: String, timestamp: String, modifier: Modifier = Modifier) {
+fun ChatSystemMessage(
+    text: String,
+    timestamp: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.AutoMirrored.Filled.ArrowForward,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -186,7 +192,7 @@ fun ChatSystemMessage(text: String, timestamp: String, modifier: Modifier = Modi
     ) {
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
