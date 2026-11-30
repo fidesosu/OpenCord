@@ -67,8 +67,28 @@ class AppActivity : ComponentActivity() {
             OpenCordTheme {
                 SystemBarsControl()
 
+                val systemUriHandler = LocalUriHandler.current
+                val uriHandler = remember(systemUriHandler) {
+                    object : UriHandler {
+                        override fun openUri(uri: String) {
+                            val link = DiscordLinks.parse(uri)
+                            if (link != null) {
+                                navigator.openLink(link)
+                                if (link is DiscordLink.Channel) nav.replaceAll(AppDestination.Main)
+                            } else {
+                                systemUriHandler.openUri(uri)
+                            }
+                        }
+                    }
+                }
+                val invite by navigator.invite.collectAsState()
+                invite?.let { code ->
+                    InviteDialog(code = code, onDismiss = navigator::dismissInvite)
+                }
+
                 CompositionLocalProvider(
                     LocalMediaViewer provides { data -> nav.navigate(AppDestination.MediaViewer(data)) },
+                    LocalUriHandler provides uriHandler,
                 ) {
                 AnimatedNavHost(
                     controller = nav,

@@ -55,6 +55,35 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Discord links from the browser and other apps -->
+        <activity
+            android:name=".ui.LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="discord.com" />
+                <data android:host="www.discord.com" />
+                <data android:host="ptb.discord.com" />
+                <data android:host="canary.discord.com" />
+                <data android:host="discordapp.com" />
+                <data android:pathPrefix="/channels/" />
+                <data android:pathPrefix="/invite/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="discord.gg" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.LoginActivity"
             android:theme="@style/Theme.AppCompat.NoActionBar"

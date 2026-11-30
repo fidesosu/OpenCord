@@ -1,0 +1,33 @@
+package tools.senko.opencord.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DiscordLinksTest {
+    @Test
+    fun messageLinks() {
+        assertEquals(
+            DiscordLink.Channel(1, 2, 3),
+            DiscordLinks.parse("https://discord.com/channels/1/2/3"),
+        )
+        assertEquals(
+            DiscordLink.Channel(null, 2, null),
+            DiscordLinks.parse("https://ptb.discord.com/channels/@me/2"),
+        )
+    }
+
+    @Test
+    fun invites() {
+        assertEquals(DiscordLink.Invite("abc-DEF"), DiscordLinks.parse("https://discord.gg/abc-DEF"))
+        assertEquals(DiscordLink.Invite("xyz"), DiscordLinks.parse("https://discord.com/invite/xyz?event=1"))
+    }
+
+    @Test
+    fun otherLinksAreLeftAlone() {
+        assertNull(DiscordLinks.parse("https://example.com/channels/1/2"))
+        assertNull(DiscordLinks.parse("https://discord.com/app"))
+        assertNull(DiscordLinks.parse("https://discord.com/channels/abc/2"))
+        assertNull(DiscordLinks.parse("not a link"))
+    }
+}
