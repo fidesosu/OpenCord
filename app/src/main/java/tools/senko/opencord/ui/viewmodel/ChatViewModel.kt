@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.viewmodel
 
+import tools.senko.opencord.util.Timestamp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import androidx.compose.runtime.*
@@ -36,6 +37,7 @@ class ChatViewModel(
     private val api: DiscordApiService,
     private val persistentDataManager: PersistentDataManager,
     private val unreadStore: UnreadStore,
+    private val typingStore: TypingStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     sealed interface State {
         object Unselected : State
@@ -96,6 +98,85 @@ class ChatViewModel(
     // Reverse sorted (decreasing) message list
     val sortedMessages = mutableStateListOf<MessageItem>()
 
+    /** Names of the people typing in the open channel */
+    var typingUsers by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Whether older messages are being fetched (scrolled to the top of what's loaded) */
+    var loadingOlder by mutableStateOf(false)
+        private set
+
+    /** The very first message of the channel is loaded; nothing older to fetch */
+    var reachedStart by mutableStateOf(false)
+        private set
+
+    var loadOlderFailed by mutableStateOf(false)
+        private set
+
+    /**
+     * The last message read when the channel was opened. The "new messages" divider goes
+     * above the first message after it; null when there was nothing unread.
+     */
+    var lastReadAtOpen by mutableStateOf<Long?>(null)
+        private set
+
+    /** Builds list items (newest first) with their reactions and merge state */
+    private fun buildItems(messagesNewestFirst: List<DomainMessage>): List<MessageItem> {
+        val items = messagesNewestFirst.map {
+            val reactions = reactionStore.getReactions(it.id).mapIndexed { i, reaction ->
+                ReactionState(
+                    reactionOrder = i.toLong(),
+                    emoji = reaction.emoji,
+                    count = reaction.count,
+                    meReacted = reaction.meReacted,
+                )
+            }
+            MessageItem(message = it, reactions = reactions)
+        }
+        for (i in 0 until (items.size - 1)) {
+            val canMerge = canMessagesMerge(items[i].message, items[i + 1].message)
+            items[i].topMerged = canMerge
+            items[i + 1].bottomMerged = canMerge
+        }
+        return items
+    }
+
+    /** Fetches the page of messages before the oldest loaded one */
+    fun loadOlder() {
+        if (loadingOlder || reachedStart || state != State.Loaded) return
+        val oldest = sortedMessages.lastOrNull()?.message ?: return
+        val channelId = channelId
+
+        loadingOlder = true
+        loadOlderFailed = false
+        viewModelScope.launch {
+            try {
+                val messages = withContext(Dispatchers.IO) {
+                    // From Discord, not the cache: cached history can have gaps from
+                    // sessions that missed messages
+                    messageStore.fetchMessages(channelId, before = oldest.id, refresh = true)
+                        .filter { it.id < oldest.id }
+                        .sortedByDescending { it.id }
+                }
+                val items = withContext(Dispatchers.IO) { buildItems(messages) }
+
+                if (channelId != this@ChatViewModel.channelId) return@launch
+                items.firstOrNull()?.let { newest ->
+                    val canMerge = canMessagesMerge(sortedMessages.lastOrNull()?.message, newest.message)
+                    sortedMessages.lastOrNull()?.topMerged = canMerge
+                    newest.bottomMerged = canMerge
+                }
+                sortedMessages.addAll(items)
+                reachedStart = messages.size < PAGE_SIZE
+            } catch (e: Exception) {
+                e.printStackTrace()
+                loadOlderFailed = true
+            } finally {
+                loadingOlder = false
+            }
+        }
+    }
+
     private fun getMessageItemIndex(messageId: Long): Int? {
         return sortedMessages
             .binarySearch { messageId compareTo it.message.id }
@@ -118,6 +199,9 @@ class ChatViewModel(
         composerStore.setMode(ComposerMode.Normal)
 
         state = State.Loading
+        loadingOlder = false
+        loadOlderFailed = false
+        reachedStart = false
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val privateChannel = privateChannelStore.getChannel(channelId)
@@ -129,34 +213,17 @@ class ChatViewModel(
                 val messages = messageStore.fetchMessages(channelId, refresh = refresh)
                     .sortedByDescending { it.id }
 
-                val messageItems = messages.map {
-                    val reactions = reactionStore.getReactions(it.id).mapIndexed { i, reaction ->
-                        ReactionState(
-                            reactionOrder = i.toLong(),
-                            emoji = reaction.emoji,
-                            count = reaction.count,
-                            meReacted = reaction.meReacted,
-                        )
-                    }
-
-                    MessageItem(
-                        message = it,
-                        reactions = reactions,
-                    )
-                }
-
-                for (i in 0 until (messageItems.size - 1)) {
-                    val curMessage = messageItems[i]
-                    val prevMessage = messageItems[i + 1]
-
-                    val canMerge = canMessagesMerge(curMessage.message, prevMessage.message)
-                    curMessage.topMerged = canMerge
-                    prevMessage.bottomMerged = canMerge
-                }
+                val messageItems = buildItems(messages)
+                val lastRead = unreadStore.getChannel(channelId)?.lastMessageId
 
                 withContext(Dispatchers.Main) {
                     channelName = name
                     isDirectMessage = dm != null
+                    reachedStart = messages.size < PAGE_SIZE
+                    // Only mark where new messages start when some are from other people
+                    lastReadAtOpen = lastRead?.takeIf { read ->
+                        messages.any { it.id > read && it.author.id != currentUserId }
+                    }
 
                     sortedMessages.clear()
                     sortedMessages.addAll(messageItems)
@@ -207,6 +274,9 @@ class ChatViewModel(
                 },
             )
         }
+
+        typingUsers = emptyList()
+        typingStore.observeTyping(channelId).collectIn(viewModelScope) { typingUsers = it }
 
         reactionStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
             event.fold(
@@ -290,6 +360,10 @@ class ChatViewModel(
 
     private companion object {
         const val ACK_DELAY_MS = 750L
+        const val PAGE_SIZE = 50
+
+        /** Like the official client: same author, within 7 minutes, on the same day */
+        const val MERGE_WINDOW_MINUTES = 7
     }
 
     private fun canMessagesMerge(message: DomainMessage?, prevMessage: DomainMessage?): Boolean {
@@ -298,10 +372,7 @@ class ChatViewModel(
                 && prevMessage is DomainMessageRegular
                 && message is DomainMessageRegular
                 && !message.isReply
-                && (message.timestamp - prevMessage.timestamp).inWholeMinutes < 1
-                && message.attachments.isEmpty()
-                && prevMessage.attachments.isEmpty()
-                && message.embeds.isEmpty()
-                && prevMessage.embeds.isEmpty()
+                && (message.timestamp - prevMessage.timestamp).inWholeMinutes < MERGE_WINDOW_MINUTES
+                && Timestamp.isSameDay(message.timestamp, prevMessage.timestamp)
     }
 }

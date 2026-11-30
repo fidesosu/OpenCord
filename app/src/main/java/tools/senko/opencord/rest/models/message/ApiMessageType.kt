@@ -13,7 +13,13 @@ enum class ApiMessageType(val value: Int) {
     Unknown(-1),
     Default(0),
     GuildMemberJoin(7),
-    Reply(19);
+    Reply(19),
+
+    /** A bot's reply to a slash command; shown like a regular message */
+    ChatInputCommand(20),
+
+    /** A bot's reply to a user or message context menu command */
+    ContextMenuCommand(23);
 
     companion object Serializer : KSerializer<ApiMessageType> {
         override val descriptor: SerialDescriptor

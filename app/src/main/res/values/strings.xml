@@ -25,6 +25,22 @@
     <string name="chat_input_hint_dm">Message @%1$s</string>
     <string name="chat_loading_error">An error occurred while loading the chat.</string>
     <string name="chat_bot_label">BOT</string>
+    <string name="chat_new_messages">New</string>
+    <string name="chat_jump_to_present">Jump to present</string>
+    <string name="chat_beginning_title">Welcome to #%1$s!</string>
+    <string name="chat_beginning_title_dm">%1$s</string>
+    <string name="chat_beginning_subtitle">This is the start of the #%1$s channel.</string>
+    <string name="chat_beginning_subtitle_dm">This is the beginning of your direct message history with %1$s.</string>
+    <string name="chat_load_older_failed">Couldn\'t load older messages.</string>
+    <string name="chat_typing_one">%1$s is typing…</string>
+    <string name="chat_typing_two">%1$s and %2$s are typing…</string>
+    <string name="chat_typing_three">%1$s, %2$s and %3$s are typing…</string>
+    <string name="chat_typing_many">Several people are typing…</string>
+    <string name="chat_member_joined">%1$s joined the server.</string>
+    <string name="action_retry">Retry</string>
+
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
 
     <string name="channel_unselected_message">Please select a guild.</string>
 

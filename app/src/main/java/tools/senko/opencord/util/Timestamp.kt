@@ -5,46 +5,60 @@ import android.text.format.DateFormat
 import tools.senko.opencord.R
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.text.SimpleDateFormat
 import java.util.*
 
 object Timestamp : KoinComponent {
     private val context: Context by inject()
 
-    private val timeOnlyFormat: SimpleDateFormat
-        get() {
-            val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "hh:mm aa"
-            return SimpleDateFormat(pattern, Locale.getDefault())
-        }
+    /** The user's time format (12/24 hour and locale) */
+    private val timeOnlyFormat
+        get() = DateFormat.getTimeFormat(context)
 
+    /** The user's short date format (e.g. 30/11/2026 or 11/30/2026) */
     private val dateOnlyFormat
-        get() = SimpleDateFormat("MM/dd/yyyy", Locale.getDefault())
+        get() = DateFormat.getDateFormat(context)
+
+    /** A long date, like "November 30, 2026" in the user's locale */
+    private val longDateFormat
+        get() = DateFormat.getLongDateFormat(context)
+
+    private fun localDate(instant: Instant): LocalDate =
+        instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+    /** Days from [target]'s date to today; negative for future dates */
+    private fun daysAgo(target: Instant): Long {
+        val today = localDate(Clock.System.now()).toEpochDays().toLong()
+        return today - localDate(target).toEpochDays().toLong()
+    }
 
     fun getFormattedTimestamp(target: Instant): String {
-        val systemTimeZone = TimeZone.currentSystemDefault()
-        val currentDateTime = Clock.System.now().toLocalDateTime(systemTimeZone)
-        val targetDateTime = target.toLocalDateTime(systemTimeZone)
         val date = Date(target.toEpochMilliseconds())
 
-        val dayDifference = currentDateTime.dayOfYear - targetDateTime.dayOfYear
-        val isSameYear = currentDateTime.year == targetDateTime.year
-        val isTomorrow = isSameYear && dayDifference == -1
-        val isToday = isSameYear && dayDifference == 0
-        val isYesterday = isSameYear && dayDifference == 1
-
-        if (isTomorrow)
-            return context.getString(R.string.timestamp_tomorrow, timeOnlyFormat.format(date))
-
-        if (isToday)
-            return context.getString(R.string.timestamp_today, timeOnlyFormat.format(date))
-
-        if (isYesterday)
-            return context.getString(R.string.timestamp_yesterday, timeOnlyFormat.format(date))
-
-        return dateOnlyFormat.format(date)
+        return when (daysAgo(target)) {
+            -1L -> context.getString(R.string.timestamp_tomorrow, timeOnlyFormat.format(date))
+            0L -> context.getString(R.string.timestamp_today, timeOnlyFormat.format(date))
+            1L -> context.getString(R.string.timestamp_yesterday, timeOnlyFormat.format(date))
+            else -> dateOnlyFormat.format(date)
+        }
     }
+
+    /** Just the time, for places that already show the date (like a merged message) */
+    fun getFormattedTime(target: Instant): String =
+        timeOnlyFormat.format(Date(target.toEpochMilliseconds()))
+
+    /** "Today", "Yesterday" or a long date, for separators between days */
+    fun getDayLabel(target: Instant): String {
+        return when (daysAgo(target)) {
+            0L -> context.getString(R.string.date_today)
+            1L -> context.getString(R.string.date_yesterday)
+            else -> longDateFormat.format(Date(target.toEpochMilliseconds()))
+        }
+    }
+
+    fun isSameDay(a: Instant, b: Instant): Boolean = localDate(a) == localDate(b)
 }

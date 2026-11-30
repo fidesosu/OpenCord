@@ -55,7 +55,8 @@ val DomainMessage.url: String
 
 fun ApiMessage.toDomain(): DomainMessage {
     return when (type) {
-        ApiMessageType.Default, ApiMessageType.Reply -> {
+        ApiMessageType.Default, ApiMessageType.Reply,
+        ApiMessageType.ChatInputCommand, ApiMessageType.ContextMenuCommand -> {
             DomainMessageRegular(
                 id = id.value,
                 channelId = channelId.value,
@@ -98,7 +99,8 @@ fun ApiMessage.toDomain(): DomainMessage {
 
 fun ApiMessagePartial.toDomain(): DomainMessagePartial {
     return when (val type = type.getOrNull()) {
-        ApiMessageType.Default, ApiMessageType.Reply -> {
+        ApiMessageType.Default, ApiMessageType.Reply,
+        ApiMessageType.ChatInputCommand, ApiMessageType.ContextMenuCommand -> {
             DomainMessageRegularPartial(
                 id = id.value,
                 channelId = channelId.value,
@@ -146,7 +148,8 @@ fun EntityMessage.toDomain(
     attachments: List<DomainAttachment>?,
 ): DomainMessage {
     return when (val type = ApiMessageType.fromValue(type)) {
-        ApiMessageType.Default, ApiMessageType.Reply -> {
+        ApiMessageType.Default, ApiMessageType.Reply,
+        ApiMessageType.ChatInputCommand, ApiMessageType.ContextMenuCommand -> {
             DomainMessageRegular(
                 id = id,
                 channelId = channelId,

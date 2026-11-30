@@ -92,7 +92,7 @@ fun Chat(
                 }
                 is ChatViewModel.State.Loaded -> {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(paddingValues),
@@ -123,6 +123,7 @@ fun Chat(
                 }
                 is ChatViewModel.State.Error -> {
                     ChatError(
+                        onRetry = { viewModel.load(refresh = true) },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(paddingValues),

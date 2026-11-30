@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import tools.senko.opencord.R
 
 @Composable
 fun ChatError(
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -36,6 +38,9 @@ fun ChatError(
                 text = stringResource(R.string.chat_loading_error),
                 textAlign = TextAlign.Center,
             )
+        }
+        FilledTonalButton(onClick = onRetry) {
+            Text(stringResource(R.string.action_retry))
         }
     }
 }

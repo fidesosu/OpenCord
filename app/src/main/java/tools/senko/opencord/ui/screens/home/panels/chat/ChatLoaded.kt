@@ -1,5 +1,19 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import tools.senko.opencord.domain.message.DomainMessageMemberJoin
+import tools.senko.opencord.domain.message.DomainMessageUnknown
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.launch
+import tools.senko.opencord.util.Timestamp
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -71,10 +85,12 @@ fun ChatLoaded(
     // Follow new messages while looking at the newest ones. The list keeps its position by
     // key, so a message added at the bottom would otherwise appear just below the screen.
     // Wait until the list has laid out the new item, or the scroll is undone by that.
-    val messageCount = viewModel.sortedMessages.size
-    LaunchedEffect(messageCount) {
+    // Keyed on the newest message, so loading older messages at the top doesn't trigger it.
+    val newestMessageId = viewModel.sortedMessages.firstOrNull()?.message?.id
+    LaunchedEffect(newestMessageId) {
         val wasAtBottom = listState.firstVisibleItemIndex == 0
-        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == messageCount }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == newestMessageId } || listState.firstVisibleItemIndex > 0 }
+            .first { it }
         if (wasAtBottom || listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
         }
@@ -100,255 +116,341 @@ fun ChatLoaded(
         )
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        reverseLayout = true,
-    ) {
-        items(
-            items = viewModel.sortedMessages,
-            key = { it.message.id },
-            contentType = { it.message::class },
-        ) { item ->
-            when (val message = item.message) {
-                is DomainMessageRegular -> {
-                    val messageReactions by remember(item) {
-                        derivedStateOf {
-                            item.reactions.values
-                                .sortedBy { it.reactionOrder }
-                                .toUnsafeImmutableList()
-                                .takeIf { it.isNotEmpty() }
-                        }
+    // Fetch older messages a little before reaching the top of what's loaded
+    LaunchedEffect(viewModel) {
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= listState.layoutInfo.totalItemsCount - LOAD_OLDER_THRESHOLD
+        }.collect { nearTop -> if (nearTop) viewModel.loadOlder() }
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    val showJumpToPresent by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > JUMP_BUTTON_THRESHOLD }
+    }
+
+    Box(modifier = modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            reverseLayout = true,
+            // Room for the typing indicator, which is drawn over the bottom of the list
+            contentPadding = PaddingValues(bottom = TYPING_INDICATOR_HEIGHT),
+        ) {
+            itemsIndexed(
+                items = viewModel.sortedMessages,
+                key = { _, item -> item.message.id },
+                contentType = { _, item -> item.message::class },
+            ) { index, item ->
+                // Messages of unknown types aren't shown, so separators skip over them
+                val shown = item.message !is DomainMessageUnknown
+                val older = (index + 1 until viewModel.sortedMessages.size)
+                    .firstNotNullOfOrNull { i ->
+                        viewModel.sortedMessages[i].message.takeIf { it !is DomainMessageUnknown }
                     }
+                val lastRead = viewModel.lastReadAtOpen
+                val showDay = shown && if (older == null) viewModel.reachedStart
+                    else !Timestamp.isSameDay(older.timestamp, item.message.timestamp)
+                val showNew = shown && lastRead != null && item.message.id > lastRead &&
+                    (older == null || older.id <= lastRead)
 
-                    MessageRegular(
-                        onLongClick = { messageMenuTarget = message.id },
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        mentioned = item.meMentioned,
-                        topMerged = item.topMerged,
-                        bottomMerged = item.bottomMerged,
-                        reply = message.isReply.ifComposable {
-                            if (message.referencedMessage != null) {
-                                MessageReferenced(
-                                    avatar = {
-                                        MessageAvatar(url = message.referencedMessage.author.avatarUrl)
-                                    },
-                                    author = {
-                                        MessageReferencedAuthor(author = message.referencedMessage.author.displayName)
-                                    },
-                                    content = message.referencedMessage.contentRendered.ifNotEmptyComposable {
-                                        MessageReferencedContent(
-                                            text = message.referencedMessage.contentRendered,
-                                        )
-                                    },
-                                )
-                            } else {
-                                ProvideTextStyle(MaterialTheme.typography.bodySmall) {
-                                    Text(stringResource(R.string.message_reply_unknown))
+                Column {
+                    if (showDay) ChatDaySeparator(Timestamp.getDayLabel(item.message.timestamp))
+                    if (showNew) ChatNewMessagesDivider()
+                    when (val message = item.message) {
+                        is DomainMessageRegular -> {
+                            val messageReactions by remember(item) {
+                                derivedStateOf {
+                                    item.reactions.values
+                                        .sortedBy { it.reactionOrder }
+                                        .toUnsafeImmutableList()
+                                        .takeIf { it.isNotEmpty() }
                                 }
                             }
-                        },
-                        avatar = if (item.topMerged) null else { ->
-                            MessageAvatar(url = message.author.avatarUrl)
-                        },
-                        author = if (item.topMerged) null else { ->
-                            MessageAuthor(
-                                author = message.author.displayName,
-                                timestamp = message.formattedTimestamp,
-                                isEdited = message.isEdited,
-                                isBot = message.author.bot,
-                                onAuthorClick = { onUsernameClicked?.invoke(message.author.id) },
-                            )
-                        },
-                        content = if (!SHOW_MEDIA_LINKS && message.isOnlyMediaLink) null else {
-                            message.contentRendered.ifNotEmptyComposable {
-                                MessageContent(
-                                    text = message.contentRendered,
-                                )
-                            }
-                        },
-                        embeds = message.embeds.ifNotEmptyComposable { embeds ->
-                            val renderedEmbeds = if (message.isTwitterMultiImageMessage) listOf(embeds.first()) else embeds
 
-                            for (embed in renderedEmbeds) key(embed) {
-                                if (embed.isVideoOnlyEmbed) {
-                                    val video = embed.video!!
-                                    AttachmentVideo(
-                                        url = video.proxyUrl!!,
-                                        modifier = Modifier
-                                            .heightIn(max = 400.dp)
-                                            .aspectRatio(
-                                                ratio = video.aspectRatio,
-                                                matchHeightConstraintsFirst = true,
-                                            ),
-                                    )
-                                } else if (embed.isMediaOnly && (embed.image ?: embed.thumbnail) != null) {
-                                    val media = (embed.image ?: embed.thumbnail)!!
-                                    AttachmentPicture(
-                                        url = media.sizedUrl,
-                                        width = media.width ?: 500,
-                                        height = media.height ?: 500,
-                                        modifier = Modifier.heightIn(max = 400.dp),
-                                        onClick = { openMedia(message, media.url) },
-                                    )
-                                } else if (embed.isSpotifyEmbed) {
-                                    SpotifyEmbed(
-                                        embedUrl = embed.spotifyEmbedUrl!!,
-                                        isSpotifyTrack = embed.isSpotifyTrack,
-                                    )
-                                } else {
-                                    Embed(
-                                        title = embed.title,
-                                        url = embed.url,
-                                        description = embed.description,
-                                        color = embed.color,
-                                        author = embed.author.ifNotNullComposable {
-                                            EmbedAuthor(
-                                                name = it.name,
-                                                url = it.url,
-                                                iconUrl = it.iconUrl,
-                                            )
-                                        },
-                                        media = if (!message.isTwitterMultiImageMessage) {
-                                            embed.image.ifNotNullComposable {
-                                                AttachmentPicture(
-                                                    url = it.sizedUrl,
-                                                    width = it.width ?: 500,
-                                                    height = it.height ?: 500,
-                                                    modifier = Modifier
-                                                        .heightIn(max = 400.dp),
+                            MessageRegular(
+                                onLongClick = { messageMenuTarget = message.id },
+                                modifier = Modifier
+                                    .fillMaxWidth(),
+                                mentioned = item.meMentioned,
+                                topMerged = item.topMerged,
+                                bottomMerged = item.bottomMerged,
+                                reply = message.isReply.ifComposable {
+                                    if (message.referencedMessage != null) {
+                                        MessageReferenced(
+                                            avatar = {
+                                                MessageAvatar(url = message.referencedMessage.author.avatarUrl)
+                                            },
+                                            author = {
+                                                MessageReferencedAuthor(author = message.referencedMessage.author.displayName)
+                                            },
+                                            content = message.referencedMessage.contentRendered.ifNotEmptyComposable {
+                                                MessageReferencedContent(
+                                                    text = message.referencedMessage.contentRendered,
                                                 )
-                                            } ?: embed.video.ifNotNullComposable {
-                                                EmbedVideo(
-                                                    video = it,
-                                                    videoPublicUrl = embed.url,
-                                                    thumbnail = embed.thumbnail,
-                                                )
-                                            }
-                                        } else {
-                                            {
-                                                @OptIn(ExperimentalLayoutApi::class)
-                                                FlowRow(
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                                                    maxItemsInEachRow = 2,
-                                                    modifier = Modifier
-                                                        .clip(MaterialTheme.shapes.small),
-                                                ) {
-                                                    for ((i, twitterEmbed) in embeds.withIndex()) key(twitterEmbed.image) {
-                                                        val image = twitterEmbed.image!!
-                                                        val isLastRow = i >= embeds.size - 2 // needed or parent clipping breaks
-
-                                                        OCImage(
-                                                            url = image.sizedUrl,
-                                                            size = OCSize(image.width ?: 500, image.height ?: 500),
-                                                            contentScale = ContentScale.FillWidth,
-                                                            modifier = Modifier
-                                                                .fillMaxWidth(0.48f)
-                                                                .heightIn(max = 350.dp)
-                                                                .padding(bottom = if (isLastRow) 0.dp else 5.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        thumbnail = embed.thumbnail.ifNotNullComposable {
-                                            AttachmentPicture(
-                                                url = it.sizedUrl,
-                                                width = it.width ?: 256,
-                                                height = it.height ?: 256,
-                                                modifier = Modifier
-                                                    .size(45.dp),
-                                            )
-                                        },
-                                        fields = embed.fields.ifNotNullComposable {
-                                            for (field in it) key(field) {
-                                                EmbedField(
-                                                    name = field.name,
-                                                    value = field.value,
-                                                )
-                                            }
-                                        },
-                                        footer = embed.footer.ifNotNullComposable {
-                                            EmbedFooter(
-                                                text = it.text,
-                                                iconUrl = it.displayUrl,
-                                                timestamp = it.formattedTimestamp,
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        },
-                        attachments = message.attachments.ifNotEmptyComposable { attachments ->
-                            for (attachment in attachments) key(attachment) {
-                                when (attachment) {
-                                    is DomainPictureAttachment -> {
-                                        AttachmentPicture(
-                                            modifier = Modifier
-                                                .heightIn(max = 400.dp),
-                                            url = attachment.proxyUrl,
-                                            width = attachment.width,
-                                            height = attachment.height,
-                                            onClick = { openMedia(message, attachment.url) },
+                                            },
                                         )
-                                    }
-                                    is DomainVideoAttachment -> {
-                                        AttachmentVideoPreview(
-                                            proxyUrl = attachment.proxyUrl,
-                                            onClick = { openMedia(message, attachment.url) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(max = 400.dp)
-                                                .aspectRatio(
-                                                    ratio = attachment.width.toFloat() / attachment.height.coerceAtLeast(1).toFloat(),
-                                                    matchHeightConstraintsFirst = true,
-                                                ),
-                                        )
-                                    }
-                                    else -> {}
-                                }
-                            }
-                        },
-                        reactions = messageReactions?.ifNotEmptyComposable { reactions ->
-                            for (reaction in reactions) {
-                                key(reaction.emoji.identifier) {
-                                    MessageReaction(
-                                        onClick = {
-                                            viewModel.reactToMessage(message.id, reaction.emoji)
-                                        },
-                                        count = reaction.count,
-                                        meReacted = reaction.meReacted,
-                                    ) {
-                                        when (reaction.emoji) {
-                                            is DomainUnicodeEmoji -> {
-                                                Text(
-                                                    text = reaction.emoji.emoji,
-                                                    fontSize = 16.sp,
-                                                )
-                                            }
-                                            is DomainGuildEmoji -> {
-                                                OCImage(
-                                                    url = reaction.emoji.url,
-                                                    size = OCSize(64, 64),
-                                                    modifier = Modifier
-                                                        .size(18.dp),
-                                                )
-                                            }
-                                            is DomainUnknownEmoji -> {}
+                                    } else {
+                                        ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                                            Text(stringResource(R.string.message_reply_unknown))
                                         }
                                     }
-                                }
-                            }
-                        },
+                                },
+                                avatar = if (item.topMerged) null else { ->
+                                    MessageAvatar(url = message.author.avatarUrl)
+                                },
+                                author = if (item.topMerged) null else { ->
+                                    MessageAuthor(
+                                        author = message.author.displayName,
+                                        timestamp = message.formattedTimestamp,
+                                        isEdited = message.isEdited,
+                                        isBot = message.author.bot,
+                                        onAuthorClick = { onUsernameClicked?.invoke(message.author.id) },
+                                    )
+                                },
+                                content = if (!SHOW_MEDIA_LINKS && message.isOnlyMediaLink) null else {
+                                    message.contentRendered.ifNotEmptyComposable {
+                                        MessageContent(
+                                            text = message.contentRendered,
+                                        )
+                                    }
+                                },
+                                embeds = message.embeds.ifNotEmptyComposable { embeds ->
+                                    val renderedEmbeds = if (message.isTwitterMultiImageMessage) listOf(embeds.first()) else embeds
+
+                                    for (embed in renderedEmbeds) key(embed) {
+                                        if (embed.isVideoOnlyEmbed) {
+                                            val video = embed.video!!
+                                            AttachmentVideo(
+                                                url = video.proxyUrl!!,
+                                                modifier = Modifier
+                                                    .heightIn(max = 400.dp)
+                                                    .aspectRatio(
+                                                        ratio = video.aspectRatio,
+                                                        matchHeightConstraintsFirst = true,
+                                                    ),
+                                            )
+                                        } else if (embed.isMediaOnly && (embed.image ?: embed.thumbnail) != null) {
+                                            val media = (embed.image ?: embed.thumbnail)!!
+                                            AttachmentPicture(
+                                                url = media.sizedUrl,
+                                                width = media.width ?: 500,
+                                                height = media.height ?: 500,
+                                                modifier = Modifier.heightIn(max = 400.dp),
+                                                onClick = { openMedia(message, media.url) },
+                                            )
+                                        } else if (embed.isSpotifyEmbed) {
+                                            SpotifyEmbed(
+                                                embedUrl = embed.spotifyEmbedUrl!!,
+                                                isSpotifyTrack = embed.isSpotifyTrack,
+                                            )
+                                        } else {
+                                            Embed(
+                                                title = embed.title,
+                                                url = embed.url,
+                                                description = embed.description,
+                                                color = embed.color,
+                                                author = embed.author.ifNotNullComposable {
+                                                    EmbedAuthor(
+                                                        name = it.name,
+                                                        url = it.url,
+                                                        iconUrl = it.iconUrl,
+                                                    )
+                                                },
+                                                media = if (!message.isTwitterMultiImageMessage) {
+                                                    embed.image.ifNotNullComposable {
+                                                        AttachmentPicture(
+                                                            url = it.sizedUrl,
+                                                            width = it.width ?: 500,
+                                                            height = it.height ?: 500,
+                                                            modifier = Modifier
+                                                                .heightIn(max = 400.dp),
+                                                        )
+                                                    } ?: embed.video.ifNotNullComposable {
+                                                        EmbedVideo(
+                                                            video = it,
+                                                            videoPublicUrl = embed.url,
+                                                            thumbnail = embed.thumbnail,
+                                                        )
+                                                    }
+                                                } else {
+                                                    {
+                                                        @OptIn(ExperimentalLayoutApi::class)
+                                                        FlowRow(
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                                                            maxItemsInEachRow = 2,
+                                                            modifier = Modifier
+                                                                .clip(MaterialTheme.shapes.small),
+                                                        ) {
+                                                            for ((i, twitterEmbed) in embeds.withIndex()) key(twitterEmbed.image) {
+                                                                val image = twitterEmbed.image!!
+                                                                val isLastRow = i >= embeds.size - 2 // needed or parent clipping breaks
+
+                                                                OCImage(
+                                                                    url = image.sizedUrl,
+                                                                    size = OCSize(image.width ?: 500, image.height ?: 500),
+                                                                    contentScale = ContentScale.FillWidth,
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth(0.48f)
+                                                                        .heightIn(max = 350.dp)
+                                                                        .padding(bottom = if (isLastRow) 0.dp else 5.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                thumbnail = embed.thumbnail.ifNotNullComposable {
+                                                    AttachmentPicture(
+                                                        url = it.sizedUrl,
+                                                        width = it.width ?: 256,
+                                                        height = it.height ?: 256,
+                                                        modifier = Modifier
+                                                            .size(45.dp),
+                                                    )
+                                                },
+                                                fields = embed.fields.ifNotNullComposable {
+                                                    for (field in it) key(field) {
+                                                        EmbedField(
+                                                            name = field.name,
+                                                            value = field.value,
+                                                        )
+                                                    }
+                                                },
+                                                footer = embed.footer.ifNotNullComposable {
+                                                    EmbedFooter(
+                                                        text = it.text,
+                                                        iconUrl = it.displayUrl,
+                                                        timestamp = it.formattedTimestamp,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                                attachments = message.attachments.ifNotEmptyComposable { attachments ->
+                                    for (attachment in attachments) key(attachment) {
+                                        when (attachment) {
+                                            is DomainPictureAttachment -> {
+                                                AttachmentPicture(
+                                                    modifier = Modifier
+                                                        .heightIn(max = 400.dp),
+                                                    url = attachment.proxyUrl,
+                                                    width = attachment.width,
+                                                    height = attachment.height,
+                                                    onClick = { openMedia(message, attachment.url) },
+                                                )
+                                            }
+                                            is DomainVideoAttachment -> {
+                                                AttachmentVideoPreview(
+                                                    proxyUrl = attachment.proxyUrl,
+                                                    onClick = { openMedia(message, attachment.url) },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(max = 400.dp)
+                                                        .aspectRatio(
+                                                            ratio = attachment.width.toFloat() / attachment.height.coerceAtLeast(1).toFloat(),
+                                                            matchHeightConstraintsFirst = true,
+                                                        ),
+                                                )
+                                            }
+                                            else -> {}
+                                        }
+                                    }
+                                },
+                                reactions = messageReactions?.ifNotEmptyComposable { reactions ->
+                                    for (reaction in reactions) {
+                                        key(reaction.emoji.identifier) {
+                                            MessageReaction(
+                                                onClick = {
+                                                    viewModel.reactToMessage(message.id, reaction.emoji)
+                                                },
+                                                count = reaction.count,
+                                                meReacted = reaction.meReacted,
+                                            ) {
+                                                when (reaction.emoji) {
+                                                    is DomainUnicodeEmoji -> {
+                                                        Text(
+                                                            text = reaction.emoji.emoji,
+                                                            fontSize = 16.sp,
+                                                        )
+                                                    }
+                                                    is DomainGuildEmoji -> {
+                                                        OCImage(
+                                                            url = reaction.emoji.url,
+                                                            size = OCSize(64, 64),
+                                                            modifier = Modifier
+                                                                .size(18.dp),
+                                                        )
+                                                    }
+                                                    is DomainUnknownEmoji -> {}
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        is DomainMessageMemberJoin -> {
+                            ChatSystemMessage(
+                                text = stringResource(R.string.chat_member_joined, message.author.displayName),
+                                timestamp = message.formattedTimestamp,
+                            )
+                        }
+                        // TODO: render other message types
+                        else -> {}
+                    }
+                }
+            }
+
+            // The top of the list (reverse layout: last item)
+            if (viewModel.reachedStart) {
+                item(key = "CHAT_BEGINNING", contentType = "CHAT_BEGINNING") {
+                    ChatBeginning(
+                        channelName = viewModel.channelName,
+                        isDirectMessage = viewModel.isDirectMessage,
                     )
                 }
-                // TODO: render other message types
-                else -> {}
+            } else if (viewModel.sortedMessages.isNotEmpty()) {
+                item(key = "CHAT_LOAD_OLDER", contentType = "CHAT_LOAD_OLDER") {
+                    ChatLoadOlderRow(
+                        failed = viewModel.loadOlderFailed,
+                        onRetry = viewModel::loadOlder,
+                    )
+                }
             }
         }
+
+        ChatTypingIndicator(
+            names = viewModel.typingUsers,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(TYPING_INDICATOR_HEIGHT),
+        )
+
+        ChatJumpToPresentButton(
+            visible = showJumpToPresent,
+            onClick = {
+                coroutineScope.launch {
+                    // Jump most of the way so a long history doesn't take seconds to scroll
+                    if (listState.firstVisibleItemIndex > 15) listState.scrollToItem(15)
+                    listState.animateScrollToItem(0)
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 }
+
+private val TYPING_INDICATOR_HEIGHT = 20.dp
+
+/** How many items from the top of the loaded messages to start fetching older ones */
+private const val LOAD_OLDER_THRESHOLD = 10
+
+/** How far up (in items) the list has to be scrolled before the jump button shows */
+private const val JUMP_BUTTON_THRESHOLD = 8
 
 /**
  * Whether a message that's only a link to embedded media (a picture or GIF) still shows
