@@ -83,7 +83,7 @@ class SettingsViewModel(
             }
 
             accountManager.currentAccountToken = null
-            persistentDataManager.persistentGuildId = 0L
+            persistentDataManager.persistentGuildId = -1L // the DM list
             persistentDataManager.setOpenChannel(0L, 0L)
 
             activityManager.startActivity(LoginActivity::class)

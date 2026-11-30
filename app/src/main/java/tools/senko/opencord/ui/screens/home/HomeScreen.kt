@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,7 +65,10 @@ fun HomeScreen(
 
     // Nothing open yet (e.g. right after logging in): start in the drawer to pick something
     LaunchedEffect(Unit) {
-        if (chatViewModel.state == ChatViewModel.State.Unselected) panelState.openStart()
+        if (chatViewModel.state != ChatViewModel.State.Unselected) return@LaunchedEffect
+        // The panels only know where they can move to after their first layout
+        repeat(2) { withFrameNanos { } }
+        panelState.openStart()
     }
 
     BackHandler(enabled = panelState.currentValue != SwipePanelsValue.Center) {

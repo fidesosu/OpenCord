@@ -74,7 +74,8 @@ class PersistentDataManagerImpl(
 
     companion object {
         const val CURRENT_GUILD_ID_KEY = "current_guild_id"
-        const val CURRENT_GUILD_ID_DEFAULT = 0L
+        // Start on the DM list (Home), like the official client, rather than an empty panel
+        const val CURRENT_GUILD_ID_DEFAULT = -1L
 
         const val CURRENT_CHANNEL_ID_KEY = "current_channel_id"
         const val OPEN_GUILD_ID_KEY = "open_guild_id"
