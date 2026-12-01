@@ -6,6 +6,7 @@ import tools.senko.opencord.gateway.dto.*
 import tools.senko.opencord.gateway.event.Event
 import tools.senko.opencord.gateway.event.EventDeserializationStrategy
 import tools.senko.opencord.gateway.event.ReadyEvent
+import tools.senko.opencord.util.GatewayStats
 import tools.senko.opencord.gateway.event.UserSettingsUpdateEvent
 import tools.senko.opencord.gateway.io.Capabilities
 import tools.senko.opencord.gateway.io.IncomingPayload
@@ -104,6 +105,9 @@ class DiscordGatewayImpl(
     @Volatile
     private var heartbeatAcked = true
 
+    /** Length of the payload being handled, for [GatewayStats] */
+    private var lastPayloadLength = 0
+
     /** Set once a connection reaches READY or RESUMED, so the retry delay starts over */
     @Volatile
     private var reachedReady = false
@@ -168,6 +172,7 @@ class DiscordGatewayImpl(
 
             _state.emit(DiscordGateway.State.Started)
             reachedReady = false
+            GatewayStats.connecting()
 
             val closeCode = try {
                 runConnection()
@@ -175,6 +180,7 @@ class DiscordGatewayImpl(
                 throw e
             } catch (t: Throwable) {
                 logger.error("Gateway", "Connection failed", t)
+                GatewayStats.failed()
                 null
             } finally {
                 heartbeatJob?.cancel()
@@ -183,6 +189,7 @@ class DiscordGatewayImpl(
 
             _state.emit(DiscordGateway.State.Disconnected)
             logger.info("Gateway", "Connection closed with code $closeCode")
+            GatewayStats.closed(closeCode)
 
             when (closeCode) {
                 in FATAL_CLOSE_CODES -> {
@@ -233,6 +240,7 @@ class DiscordGatewayImpl(
         val jsonString = when (frame) {
             is Frame.Text -> frame.readText()
             is Frame.Binary -> {
+                GatewayStats.received(frame.data.size)
                 val inflated = ByteArrayOutputStream()
                 InflaterOutputStream(inflated, zlibInflater).use { it.write(frame.data) }
                 inflated.toString(Charsets.UTF_8.name())
@@ -240,6 +248,7 @@ class DiscordGatewayImpl(
             else -> return null
         }
 
+        lastPayloadLength = jsonString.length
         // Avoid copying every payload (READY is several MB) into a log string in release builds
         if (BuildConfig.DEBUG) logger.debug("Gateway", "Inbound: $jsonString")
         return try {
@@ -280,6 +289,7 @@ class DiscordGatewayImpl(
             OpCode.InvalidSession -> {
                 val canResume = data?.let { json.decodeFromJsonElement<Boolean>(it) } ?: false
                 logger.info("Gateway", "Invalid session, canResume: $canResume")
+                GatewayStats.invalidSession()
 
                 // Discord asks for a random wait of 1-5 seconds before trying again
                 delay(Random.nextLong(1000L, 5000L))
@@ -300,6 +310,7 @@ class DiscordGatewayImpl(
             null, EventName.Unknown -> return
             EventName.Resumed -> {
                 logger.info("Gateway", "Session resumed")
+                GatewayStats.resumed()
                 reachedReady = true
                 _state.emit(DiscordGateway.State.Connected)
                 return
@@ -318,6 +329,7 @@ class DiscordGatewayImpl(
             sessionId = event.data.sessionId
             resumeGatewayUrl = event.data.resumeGatewayUrl
             reachedReady = true
+            GatewayStats.ready(lastPayloadLength)
             _state.emit(DiscordGateway.State.Connected)
         }
 
@@ -332,6 +344,7 @@ class DiscordGatewayImpl(
                 if (!heartbeatAcked) {
                     // No ack since the last heartbeat: the connection is dead even if the socket isn't
                     logger.info("Gateway", "Heartbeat not acknowledged, reconnecting")
+                    GatewayStats.zombie()
                     runCatching { session.close(CloseReason(RECONNECT_CLOSE_CODE, "Zombied connection")) }
                     session.cancel()
                     return@launch

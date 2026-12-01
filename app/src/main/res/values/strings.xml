@@ -236,6 +236,9 @@
     <string name="settings_last_crash_desc">Tap to see what went wrong and copy it</string>
     <string name="settings_last_crash_copy">Copy</string>
     <string name="settings_last_crash_clear">Clear</string>
+    <string name="settings_connection_stats">Connection stats</string>
+    <string name="settings_connection_stats_desc">How often the connection to Discord dropped, resumed or started over</string>
+    <string name="settings_connection_stats_reset">Reset</string>
 
     <string name="timestamp_tomorrow">Tomorrow at %1$s</string>
     <string name="timestamp_today">Today at %1$s</string>

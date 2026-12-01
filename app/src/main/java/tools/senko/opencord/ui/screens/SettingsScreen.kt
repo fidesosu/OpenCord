@@ -38,6 +38,7 @@ import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.SettingsViewModel
 import tools.senko.opencord.util.CrashLog
+import tools.senko.opencord.util.GatewayStats
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -56,6 +57,36 @@ fun Settings(
     var confirmLogout by remember { mutableStateOf(false) }
     var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
     var showCrash by remember { mutableStateOf(false) }
+    var connectionStats by remember { mutableStateOf<String?>(null) }
+
+    connectionStats?.let { stats ->
+        val clipboard = LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { connectionStats = null },
+            title = { Text(stringResource(R.string.settings_connection_stats)) },
+            text = {
+                Text(
+                    text = stats,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(stats)) }) {
+                    Text(stringResource(R.string.settings_last_crash_copy))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        GatewayStats.reset()
+                        connectionStats = GatewayStats.summary()
+                    },
+                ) { Text(stringResource(R.string.settings_connection_stats_reset)) }
+            },
+        )
+    }
 
     val crashText = lastCrash
     if (showCrash && crashText != null) {
@@ -287,6 +318,12 @@ fun Settings(
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         },
+                    )
+                    HorizontalDivider()
+                    SettingsRow(
+                        title = stringResource(R.string.settings_connection_stats),
+                        subtitle = stringResource(R.string.settings_connection_stats_desc),
+                        onClick = { connectionStats = GatewayStats.summary() },
                     )
                     if (lastCrash != null) {
                         HorizontalDivider()
