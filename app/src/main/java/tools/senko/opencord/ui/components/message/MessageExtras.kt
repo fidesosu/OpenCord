@@ -53,7 +53,7 @@ fun MessageForward(
             if (text != null && text.isNotEmpty()) MessageContent(text = text)
             for (attachment in forward.attachments.filterIsInstance<DomainPictureAttachment>()) {
                 AttachmentPicture(
-                    url = attachment.proxyUrl,
+                    url = attachment.previewUrl,
                     width = attachment.width,
                     height = attachment.height,
                     modifier = Modifier.heightIn(max = 300.dp),

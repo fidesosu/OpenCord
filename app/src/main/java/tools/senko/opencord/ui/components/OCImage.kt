@@ -25,6 +25,8 @@ import coil3.size.Size
  *
  * @param size the size to decode at; [OCSize.ORIGINAL] decodes at the size the image is laid out
  * at, never at full resolution.
+ * @param memoryCacheKey keeps the decoded image under this key, so another screen can show it
+ * through [placeholderMemoryCacheKey] while its own (bigger) version loads.
  */
 @Composable
 fun OCImage(
@@ -37,15 +39,21 @@ fun OCImage(
     colorFilter: ColorFilter? = null,
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
     contentDescription: String? = null,
+    memoryCacheKey: String? = null,
+    placeholderMemoryCacheKey: String? = null,
 ) {
     val context = LocalContext.current
 
-    val model = remember(url, size) {
+    val model = remember(url, size, memoryCacheKey, placeholderMemoryCacheKey) {
         ImageRequest.Builder(context)
             .data(url)
             .apply {
                 // Without a size, Coil uses the layout size
                 if (size != OCSize.ORIGINAL) size.size?.let { size(it) }
+            }
+            .apply {
+                if (memoryCacheKey != null) memoryCacheKey(memoryCacheKey)
+                if (placeholderMemoryCacheKey != null) placeholderMemoryCacheKey(placeholderMemoryCacheKey)
             }
             .crossfade(true)
             .build()

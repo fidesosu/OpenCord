@@ -294,6 +294,7 @@ fun ChatLoaded(
                                                 width = media.width ?: 500,
                                                 height = media.height ?: 500,
                                                 modifier = Modifier.heightIn(max = 400.dp),
+                                                viewerUrl = media.url,
                                                 onClick = { openMedia(message, media.url) },
                                             )
                                         } else if (embed.isSpotifyEmbed) {
@@ -391,9 +392,10 @@ fun ChatLoaded(
                                                 AttachmentPicture(
                                                     modifier = Modifier
                                                         .heightIn(max = 400.dp),
-                                                    url = attachment.proxyUrl,
+                                                    url = attachment.previewUrl,
                                                     width = attachment.width,
                                                     height = attachment.height,
+                                                    viewerUrl = attachment.url,
                                                     onClick = { openMedia(message, attachment.url) },
                                                 )
                                             }
@@ -533,7 +535,7 @@ private const val SHOW_MEDIA_LINKS = false
 private fun DomainMessageRegular.viewerMedia(): List<ViewerMedia> {
     val fromAttachments = attachments.mapNotNull {
         when (it) {
-            is DomainPictureAttachment -> ViewerMedia(it.url, isVideo = false, it.width, it.height, it.filename)
+            is DomainPictureAttachment -> ViewerMedia(it.url, isVideo = false, it.width, it.height, it.filename, previewUrl = it.previewUrl)
             is DomainVideoAttachment -> ViewerMedia(it.url, isVideo = true, it.width, it.height, it.filename)
             else -> null
         }
@@ -541,6 +543,6 @@ private fun DomainMessageRegular.viewerMedia(): List<ViewerMedia> {
     val fromEmbeds = embeds
         .filter { it.isMediaOnly && !it.isVideoOnlyEmbed }
         .mapNotNull { it.image ?: it.thumbnail }
-        .map { ViewerMedia(it.url, isVideo = false, it.width ?: 0, it.height ?: 0, filename = null) }
+        .map { ViewerMedia(it.url, isVideo = false, it.width ?: 0, it.height ?: 0, filename = null, previewUrl = it.sizedUrl) }
     return fromAttachments + fromEmbeds
 }

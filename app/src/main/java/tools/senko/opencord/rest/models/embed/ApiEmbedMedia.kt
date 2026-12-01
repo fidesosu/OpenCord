@@ -1,6 +1,6 @@
 package tools.senko.opencord.rest.models.embed
 
-import tools.senko.opencord.util.queryParameters
+import tools.senko.opencord.rest.service.DiscordCdnServiceImpl
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -18,19 +18,13 @@ data class ApiEmbedMedia(
     @SerialName("width")
     val width: Int? = null,
 ) {
-    /**
-     * Calculates the proxy url with size or raw url if none
-     * Only used for images
-     */
+    /** The proxy URL resized for showing in chat, or the raw URL without a proxy */
     val sizedUrl: String by lazy {
-        if (proxyUrl != null) {
-            val params = queryParameters(2) {
-                width?.also { append("width", it.toString()) }
-                height?.also { append("height", it.toString()) }
-            }
-            "$proxyUrl$params"
-        } else {
-            url
+        when {
+            proxyUrl == null -> url
+            width != null && height != null ->
+                DiscordCdnServiceImpl.getMediaPreviewUrl(proxyUrl, width, height)
+            else -> proxyUrl
         }
     }
 

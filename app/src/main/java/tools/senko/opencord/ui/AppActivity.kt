@@ -28,6 +28,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import tools.senko.opencord.ui.screens.media.LocalNavAnimatedVisibilityScope
+import tools.senko.opencord.ui.screens.media.LocalSharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -124,11 +130,21 @@ class AppActivity : ComponentActivity() {
                     LocalMediaViewer provides { data -> nav.navigate(AppDestination.MediaViewer(data)) },
                     LocalUriHandler provides uriHandler,
                 ) {
+                SharedTransitionLayout {
+                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 AnimatedNavHost(
                     controller = nav,
                     emptyBackstackPlaceholder = { nav.navigate(AppDestination.Main) },
-                    transitionSpec = { _, _, to ->
-                        if (to == AppDestination.Main) {
+                    transitionSpec = { _, from, to ->
+                        if (to is AppDestination.MediaViewer) {
+                            // The picture grows out of its thumbnail (sharedMedia) over a fading
+                            // background; the screen behind stays where it is
+                            fadeIn(tween(MEDIA_FADE_MS)) togetherWith ExitTransition.None
+                        } else if (from is AppDestination.MediaViewer) {
+                            // Drawn under the closing viewer, which fades out on top of it
+                            (EnterTransition.None togetherWith fadeOut(tween(MEDIA_FADE_MS)))
+                                .apply { targetContentZIndex = -1f }
+                        } else if (to == AppDestination.Main) {
                             slideIntoContainer(
                                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                 initialOffset = { it },
@@ -147,6 +163,7 @@ class AppActivity : ComponentActivity() {
                         }
                     },
                 ) { dest ->
+                    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                     when (dest) {
                         AppDestination.Main -> HomeScreen(
                             modifier = Modifier
@@ -196,6 +213,9 @@ class AppActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    }
+                }
+                }
                 }
                 }
             }
@@ -249,3 +269,6 @@ class AppActivity : ComponentActivity() {
         var liveInstances = 0
     }
 }
+
+/** How long the media viewer's background fades in and out */
+private const val MEDIA_FADE_MS = 300

@@ -393,10 +393,20 @@ class ChannelsViewModel(
         categoryChannels[categoryId]?.apply { collapsed = !collapsed }
     }
 
+    /** Observers that outlive [load], which cancels everything in [viewModelScope] */
+    private val longLivedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCleared() {
+        longLivedScope.cancel()
+        super.onCleared()
+    }
+
     init {
         if (persistentGuildId != 0L) {
             load()
         }
-        openChannel.collectIn(viewModelScope) { updateSelectedChannel() }
+        // Not in viewModelScope: switching servers calls load(), which would stop this and
+        // leave the highlight on the previous channel
+        openChannel.collectIn(longLivedScope) { updateSelectedChannel() }
     }
 }

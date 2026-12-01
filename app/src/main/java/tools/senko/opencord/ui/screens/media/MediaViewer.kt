@@ -3,7 +3,12 @@ package tools.senko.opencord.ui.screens.media
 import android.content.Intent
 import android.os.Parcelable
 import android.widget.FrameLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -19,12 +24,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -40,6 +48,8 @@ import tools.senko.opencord.manager.DownloadManager
 import tools.senko.opencord.manager.ToastManager
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.min
 
 @Parcelize
@@ -50,6 +60,8 @@ data class ViewerMedia(
     val width: Int,
     val height: Int,
     val filename: String?,
+    /** The smaller version shown in chat; shown from memory while [url] loads */
+    val previewUrl: String? = null,
 ) : Parcelable
 
 @Parcelize
@@ -67,6 +79,15 @@ val LocalMediaViewer = staticCompositionLocalOf<(MediaViewerData) -> Unit> { {} 
 
 private const val MAX_SCALE = 5f
 
+/** How far the media has to be dragged to close the viewer when let go */
+private val DISMISS_DISTANCE = 120.dp
+
+/** How long a swiped-away picture takes to leave the screen */
+private const val DISMISS_OUT_MS = 180
+
+/** A fling faster than this (px/s) closes it, however short */
+private const val DISMISS_VELOCITY = 2500f
+
 @Composable
 fun MediaViewerScreen(
     data: MediaViewerData,
@@ -83,16 +104,46 @@ fun MediaViewerScreen(
     var showControls by remember { mutableStateOf(true) }
     val current = data.media[pagerState.currentPage]
 
+    // Swipe down (or up) to close: the media follows the finger and the background fades
+    val dismissOffset = remember { Animatable(0f) }
+    val dismissDistance = with(LocalDensity.current) { DISMISS_DISTANCE.toPx() }
+    val dragProgress = (abs(dismissOffset.value) / (dismissDistance * 2)).coerceIn(0f, 1f)
+    // Swiped away: the picture leaves the screen instead of flying back into its thumbnail
+    var swipedAway by remember { mutableStateOf(false) }
+    val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val dismissDrag = rememberDraggableState { delta ->
+        scope.launch { dismissOffset.snapTo(dismissOffset.value + delta) }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black.copy(alpha = 1f - dragProgress))
+            .draggable(
+                state = dismissDrag,
+                orientation = Orientation.Vertical,
+                enabled = !zoomed,
+                onDragStopped = { velocity ->
+                    if (abs(dismissOffset.value) > dismissDistance || abs(velocity) > DISMISS_VELOCITY) {
+                        swipedAway = true
+                        val direction = if (dismissOffset.value + velocity * 0.1f < 0f) -1f else 1f
+                        dismissOffset.animateTo(direction * screenHeight, tween(DISMISS_OUT_MS))
+                        onBackClick()
+                    } else {
+                        dismissOffset.animateTo(0f)
+                    }
+                },
+            ),
     ) {
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !zoomed,
             beyondViewportPageCount = 1,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                // A layout offset, not a graphics layer: the shared element on close starts from
+                // the laid-out position, so it flies from where the finger left the picture
+                .offset { IntOffset(0, dismissOffset.value.roundToInt()) },
         ) { page ->
             val media = data.media[page]
             if (media.isVideo) {
@@ -103,13 +154,16 @@ fun MediaViewerScreen(
             } else {
                 ZoomableImagePage(
                     media = media,
+                    // Only the page on screen flies back into its thumbnail; the ones next to
+                    // it would cross the screen to theirs
+                    shared = page == pagerState.currentPage && !swipedAway,
                     onZoomChange = { if (page == pagerState.currentPage) zoomed = it },
                     onTap = { showControls = !showControls },
                 )
             }
         }
 
-        if (showControls) {
+        if (showControls && dismissOffset.value == 0f) {
             Surface(
                 color = Color.Black.copy(alpha = 0.55f),
                 contentColor = Color.White,
@@ -186,6 +240,7 @@ fun MediaViewerScreen(
 @Composable
 private fun ZoomableImagePage(
     media: ViewerMedia,
+    shared: Boolean,
     onZoomChange: (Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
@@ -215,13 +270,19 @@ private fun ZoomableImagePage(
             // Panning only while zoomed, so swipes go to the pager otherwise
             .transformable(state = transformState, canPan = { scale > 1f }),
     ) {
+        // Laid out at the picture's own shape, so it grows out of the thumbnail without
+        // changing shape (embeds can come without a size; those fill the screen)
+        val ratio = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else null
         OCImage(
             url = media.url,
             // Decode at the real resolution (capped), so zooming in stays sharp
             size = OCSize(min(media.width, 4096).coerceAtLeast(1), min(media.height, 4096).coerceAtLeast(1)),
             contentScale = ContentScale.Fit,
+            // The thumbnail from the chat, already in memory, until the original has loaded
+            placeholderMemoryCacheKey = media.previewUrl,
             modifier = Modifier
-                .fillMaxSize()
+                .sharedMedia(media.url.takeIf { shared })
+                .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize())
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

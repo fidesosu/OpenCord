@@ -1,6 +1,7 @@
 package tools.senko.opencord.domain.attachment
 
 import androidx.compose.runtime.Immutable
+import tools.senko.opencord.rest.service.DiscordCdnServiceImpl
 
 @Immutable
 data class DomainPictureAttachment(
@@ -12,4 +13,8 @@ data class DomainPictureAttachment(
     override val type: String,
     val width: Int,
     val height: Int,
-) : DomainAttachment
+) : DomainAttachment {
+    /** Resized by the media proxy for showing in a message; the media viewer uses [url] */
+    val previewUrl: String
+        get() = DiscordCdnServiceImpl.getMediaPreviewUrl(proxyUrl, width, height)
+}

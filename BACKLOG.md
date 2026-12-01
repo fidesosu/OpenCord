@@ -11,7 +11,23 @@ Items with a "?" are assumptions that haven't been checked yet. Check them when 
 - **P2**: polish, or less common features. Can come shortly after 1.0.
 - **P3**: later or optional (plugins, tablets, niche features).
 
+**Next up** (in this order)
+1. Background connection: start measuring on a real phone (runs overnight; see Performance)
+2. Emoji picker in the input (P0 left)
+3. Mute + notification settings in long-press menus, unread rules respecting them, UnreadRules tests, plus mention highlighting with role mentions (P1)
+4. Attachments from the camera and the clipboard (P1)
+5. Client version upkeep script (P0)
+
+Later: server folders, invite dialog redesign, message search, a WebRTC + DAVE spike for voice.
+
 ---
+
+## 0. Bugs
+| Pri | Item | Cause / fix |
+|---|---|---|
+| P0 | ✅ **Channel highlight didn't follow the open channel after switching servers** | Selecting a server calls `ChannelsViewModel.load()`, which cancels everything in `viewModelScope`, including the `openChannel` observer that moves the highlight. Only going to the DMs and back (another `load()`) refreshed it. The observer now runs in a `longLivedScope`, like `ChatViewModel`'s. |
+| P1 | ✅ **Media viewer opening transition** | It slid the whole screen sideways like any other screen. Now the picture grows out of its thumbnail (shared element, `ui/screens/media/MediaTransition.kt`) over a fading black background while the chat stays still; back shrinks it into the thumbnail again, and a swipe down flings it off screen. The viewer shows the chat's already-decoded thumbnail until the original has loaded. |
+| P2 | **Others see the alt account on web, but the main account on mobile** | Not the client: both accounts send the same Identify (`properties` from `PropertyProvider`, `browser: "Discord Android"`, `os: "Android"`). So it's either the account's other sessions or a server-side decision. Guesses, most likely first (none verified): 1) **another session of the alt is online** (a browser tab, or a session that hasn't timed out yet). Others see one platform icon, and mobile is only shown when no desktop/web session is online. 2) **Discord ignores the client properties for unverified accounts** (no verified phone or email) as an anti-spoofing measure, and falls back to web. 3) **The token's origin**: a token made by logging in on the web (or by remote auth/QR) vs in the app. How to check: log `SESSIONS_REPLACE` (`SessionStore` already receives it). It lists every session of the account with its `client_info` (`client`/`os`), so you can see whether the alt has a second session and how Discord classified ours. Then log out other devices (Settings → Devices) and compare again; if it's still web, verify the alt and compare. |
 
 ## Fixed along the way
 - READY failed to decode when a presence had a numeric activity timestamp (would have broken the whole session once presences were read); READY's presences, relationships and guild settings are now read item by item.
@@ -87,7 +103,7 @@ Items with a "?" are assumptions that haven't been checked yet. Check them when 
 | Pri | Item | How it works |
 |---|---|---|
 | P0 | **Finish & test multi-account** (work in progress) | Test on a phone with two accounts: switching, per-account cookies/token (`AccountCookieManager`), logging out of one, notifications for non-active accounts (P2: one gateway per account in the service). |
-| P1 | **Reworked status/profile sheet** | `CurrentUserSheet` gets the status picker, a custom status editor (text + emoji + expiry, which needs the `expiresAt` serializer from the TODO in `ApiCustomStatus.kt:26`), the account switcher list, and "Edit profile". |
+| P1 | ◐ **Reworked status/profile sheet** | **Status:** status picker, text-only custom status and the account switcher are in `CurrentUserSheet`. Left: a redesign, because everything looks too big right now (56dp avatar with titleLarge, 52dp rows with titleMedium, large section cards). Make it look like a compact profile card: the banner at the top (the custom `banner` image when set, otherwise the solid `accent_color` fill; `ApiUser` already parses both, and the URL comes from `DiscordCdnServiceImpl.getUserBannerUrl`), the avatar overlapping the banner with a status badge, then the display name, @username and custom status. Below that go compact rows for profile/account things: Edit profile, Set status, custom status (text + emoji + expiry, which needs the `expiresAt` serializer from the TODO in `ApiCustomStatus.kt:26`), Switch account, Settings / My account, and Copy user ID. |
 | P1 | **Settings: Notifications** | Background connection toggle, per-type toggles, sound/vibration (links to Android channel settings), and an in-app notification banner for other channels. |
 | P1 | **Settings: Chat / Message display** | Compact vs cozy density, font scale, show embeds/link previews, autoplay GIFs/animated emoji, render spoilers, 24h time, developer mode (Copy ID). These come from Discord settings where they exist (`inline_embed_media`, `gif_auto_play`, `animate_emoji`, `render_embeds`, `developer_mode`), otherwise local through `PersistentDataManager`. |
 | P1 | **Settings: Privacy & safety basics** | DMs from server members (`restricted_guilds`, `default_guilds_restricted`), friend request sources (`DomainFriendSources` exists), message request settings, explicit media filter, and the blocked users list. |
@@ -143,27 +159,28 @@ Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityBu
 | P1 | **Measure on a real phone** (ROADMAP) | Macrobenchmark module: cold start, opening a channel, scrolling the chat (frame timings / jank %). Add a baseline profile only if it gains on a device. |
 | P1 | **READY processing** | READY is several MB. Parse it off the main thread in a streaming way and do DB inserts in one transaction. Consider `compress=zstd-stream` (Discord supports it) instead of zlib for less CPU and bandwidth. Look into lazy guilds (READY guilds without members, already the case with capabilities?). |
 | P1 | **Chat list stability** | Stable keys (message id) and `contentType` per item kind in `ChatLoaded`. Immutable domain models (already using `ImmutableList`). Compute `contentRendered` off the main thread and cache it per id+edit. Avoid re-parsing markdown when nothing changed. |
-| P1 | **Image loading** | Request CDN images at display size (`?size=` / `width&height` on media proxy, `format=webp`), memory+disk cache limits, and placeholders sized from the attachment width/height so the list doesn't jump. |
+| P1 | ◐ **Image loading** | **Status:** one shared Coil loader (25% memory, 256 MB disk); avatars/icons/emoji come from the CDN at small sizes; chat pictures and embeds ask the media proxy for at most 1280px (`DiscordCdnServiceImpl.getMediaPreviewUrl`) and decode at that size instead of the full photo. Left: `format=webp` for previews (check GIFs stay animated). Request CDN images at display size (`?size=` / `width&height` on media proxy, `format=webp`), memory+disk cache limits, and placeholders sized from the attachment width/height so the list doesn't jump. |
 | P1 | **Member list** | `GUILD_MEMBER_LIST_UPDATE` ranges subscription (op 14/37) only for the visible range when scrolling, without fetching everything. |
 | P2 | Cache pruning | Cap stored messages per channel in `CacheDatabase` and drop channels not opened in N days, with a vacuum on update. |
-| P2 | Gateway in the background | With notifications on, reduce work in the background: don't update UI stores that have no subscribers, and send `PRESENCE`/guild subscriptions only for visible screens. |
+| P1 | ◐ **Background connection battery and data use** | **Status:** reconnects wait for a network (`NetworkMonitor`) and happen right away when one comes back, instead of retrying every 30s offline; with only the service running, incoming messages aren't written to the message cache (it's cleared on launch anyway) and a new session doesn't re-subscribe to the member list. Left: **measure on a real phone** over a day (Battery Historian / `dumpsys batterystats`), since the emulator can't show Doze behaviour: how often the connection dies while the phone sleeps (heartbeats can't run while the CPU is suspended) and how often that costs a full READY (several MB) instead of a resume. Also: drop the member list/typing subscription of a live session when the app goes to the background (op 37's unsubscribe semantics aren't documented, so check against gateway logs first); `compress=zstd-stream` (Discord supports it; needs a zstd library); Identify sends `compress: true` while the URL asks for `zlib-stream`, and Discord's docs say the two can't be combined, so check which one is in effect. |
 | P2 | Startup | Lazy Koin modules and deferred non-critical init (crash log, app icon manager) after the first frame. |
 
 ## 5. Visual / UX
 | Pri | Item | Details |
 |---|---|---|
-| P0 | ◐ **Media viewer complete** | **Status:** zoom, pager, video, download, open in browser were there; share added. Left: swipe down to dismiss. `MediaViewer.kt` already has a pager. Still needed: pinch/double-tap zoom with pan, video playback with controls (Media3 ExoPlayer), save to gallery (`DownloadManager` exists → MediaStore), share (FileProvider), open in browser, and swipe down to dismiss. |
+| P0 | ✅ **Media viewer complete** | **Status:** pinch/double-tap zoom with pan, pager, video (Media3), save to gallery, open in browser, share, swipe down to dismiss, shared-element open/close. Left (P2): share sends the link as text; sharing the file itself needs a FileProvider (comes with camera attachments). |
 | P1 | **Message density & grouping** | Compact mode (inline timestamp, no avatar). Grouping by author within 7 min already exists? Verify it, and make the threshold match Discord's. |
 | P1 | **Embeds parity** | Rich embed layout (color bar, thumbnail on the right, image grid for multi-image embeds, fields inline 3-column), video embeds (YouTube thumbnail → open/inline), Twitter/X multi-image, and article embeds. |
 | P1 | ◐ **Attachment layouts** | **Status:** non-media files show as a file card with download. Left: mosaic grid, spoiler blur, audio player. Mosaic grid for multiple images, spoiler blur on `SPOILER_` files, file cards with size/download, and audio players. |
 | P1 | **Swipe-to-reply and gestures** | Swipe a message left to reply, double-tap to react (optional), and pull down on the input to dismiss the keyboard. |
 | P1 | **Typing/unread/connection affordances** | "Jump to present" and an unread "N new messages since X" bar at the top of the chat, plus a mark-as-read button. |
-| P1 | **Empty/error states everywhere** | `CurrentUser.kt:44` TODO (CurrentUserError). Also failed message sends (red with retry/delete), no-permission channels, and an empty DM list. |
+| P1 | **Empty/error states everywhere** | `CurrentUser.kt:44` TODO (CurrentUserError). Also failed message sends (red with retry/delete) and an empty DM list. (No-permission channels are done: the input is replaced with a notice.) |
 | P1 | **Accessibility** | Content descriptions on icons/avatars (many are `null`), TalkBack labels for messages ("author, time, content"), 48dp touch targets, and respect for the font scale. |
 | P1 | **Animations and transitions** | Panel swipe physics like Discord's, shared-element transitions into the media viewer, reaction add animation, smooth insertion of new messages. |
 | P2 | Role colors in more places (mentions, member list headers), gradient role colors, name fonts/display name styles, avatar decorations, nameplates, profile effects | |
 | P2 | Theme picker extras: Discord-like presets (Dark/Midnight/Light) through `OpenCordThemeSpec` (pure black already exists), and a chat font size slider | |
 | P2 | Landscape handling on phones, edge-to-edge/IME insets correctness on all screens | |
+| P2 | **Send button always visible** | `ChatInput.kt` slides the send button in and out (`AnimatedVisibility(visible = sendEnabled)`). Keep it shown at all times, and make it look inactive (dimmed, disabled) while there's nothing to send: no text, and no attachments outside edit mode (`ChatInputViewModel.canSend`). |
 | P2 | Haptics on long-press/send | |
 | P3 | Custom fonts, per-server theming | |
 

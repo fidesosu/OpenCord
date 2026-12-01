@@ -456,7 +456,7 @@ private fun MentionsPageMessage(
                                     AttachmentPicture(
                                         modifier = Modifier
                                             .heightIn(max = 250.dp),
-                                        url = attachment.proxyUrl,
+                                        url = attachment.previewUrl,
                                         width = attachment.width,
                                         height = attachment.height,
                                     )
