@@ -13,6 +13,7 @@ val gatewayModule = module {
             accountManager = get(),
             propertyProvider = get(),
             logger = get(),
+            network = get(),
         )
     }
 }

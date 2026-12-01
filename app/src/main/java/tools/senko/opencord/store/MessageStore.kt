@@ -21,6 +21,7 @@ import tools.senko.opencord.gateway.event.MessageDeleteEvent
 import tools.senko.opencord.gateway.event.MessageUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
+import tools.senko.opencord.notifications.AppVisibility
 import tools.senko.opencord.rest.models.message.ApiMessage
 import tools.senko.opencord.rest.models.ApiSnowflake
 import tools.senko.opencord.rest.models.message.toApi
@@ -244,7 +245,14 @@ class MessageStoreImpl(
 
         gateway.onEvent<MessageCreateEvent> { event ->
             events.emit(MessageEvent.Add(event.data.toDomain()))
-            storeMessages(listOf(event.data))
+            if (AppVisibility.activityAlive) {
+                storeMessages(listOf(event.data))
+            } else {
+                // Only the notification service is running (every message of every server would
+                // be written, and the cache is cleared on the next launch anyway). The channel's
+                // cached latest page now misses this one, so it gets fetched again.
+                freshChannels -= event.data.channelId.value
+            }
         }
 
         gateway.onEvent<MessageUpdateEvent> { event ->

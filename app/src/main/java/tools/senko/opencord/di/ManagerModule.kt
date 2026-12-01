@@ -49,4 +49,5 @@ val managerModule = module {
     singleOf(::ClipboardManagerImpl) bind ClipboardManager::class
     singleOf(::ToastManagerImpl) bind ToastManager::class
     singleOf(::DownloadManagerImpl) bind DownloadManager::class
+    single<NetworkMonitor> { NetworkMonitorImpl(androidContext()) }
 }

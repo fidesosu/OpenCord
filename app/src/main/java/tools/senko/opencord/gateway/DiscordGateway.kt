@@ -12,6 +12,7 @@ import tools.senko.opencord.gateway.io.IncomingPayload
 import tools.senko.opencord.gateway.io.OpCode
 import tools.senko.opencord.gateway.io.OutgoingPayload
 import tools.senko.opencord.manager.AccountManager
+import tools.senko.opencord.manager.NetworkMonitor
 import tools.senko.opencord.provider.PropertyProvider
 import tools.senko.opencord.rest.models.ApiSnowflake
 import tools.senko.opencord.util.Logger
@@ -77,7 +78,8 @@ class DiscordGatewayImpl(
     private val json: Json,
     private val accountManager: AccountManager,
     private val propertyProvider: PropertyProvider,
-    private val logger: Logger
+    private val logger: Logger,
+    private val network: NetworkMonitor,
 ) : DiscordGateway {
     private val job = SupervisorJob()
     override val coroutineContext: CoroutineContext = job + Dispatchers.Default
@@ -158,6 +160,12 @@ class DiscordGatewayImpl(
                 return
             }
 
+            // Offline, every attempt would fail and wake the radio for nothing
+            if (!network.available.value) {
+                logger.info("Gateway", "Waiting for a network")
+                network.available.first { it }
+            }
+
             _state.emit(DiscordGateway.State.Started)
             reachedReady = false
 
@@ -187,7 +195,13 @@ class DiscordGatewayImpl(
             }
 
             if (reachedReady) failedAttempts = 0 else failedAttempts++
-            delay(retryDelay(failedAttempts))
+            // A network coming back (or switching, wifi to mobile) cuts the wait short
+            val wasAvailable = network.available.value
+            withTimeoutOrNull(retryDelay(failedAttempts)) {
+                if (wasAvailable) network.available.first { !it }
+                network.available.first { it }
+                failedAttempts = 0
+            }
         }
     }
 

@@ -20,6 +20,7 @@ import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.GuildMemberListUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
+import tools.senko.opencord.notifications.AppVisibility
 import tools.senko.opencord.rest.models.user.ApiUser
 import tools.senko.opencord.util.Logger
 import java.util.TreeMap
@@ -245,6 +246,15 @@ class MemberListStoreImpl(
         gateway.onEvent<ReadyEvent> {
             val (guild, channel, currentRanges) = synchronized(lock) {
                 if (guildId == 0L) return@onEvent
+                if (!AppVisibility.activityAlive) {
+                    // Only the notification service is connected: a member list subscription
+                    // would stream presence changes nobody sees. The next screen subscribes again.
+                    guildId = 0L
+                    channelId = 0L
+                    rows.clear()
+                    _state.value = null
+                    return@onEvent
+                }
                 rows.clear()
                 Triple(guildId, channelId, ranges)
             }
