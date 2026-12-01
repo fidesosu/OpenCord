@@ -13,7 +13,6 @@ Items with a "?" are assumptions that haven't been checked yet. Check them when 
 
 **Next up** (in this order)
 1. Background connection: start measuring on a real phone (runs overnight; see Performance)
-2. Client version upkeep script (P0)
 
 Later: server folders, invite dialog redesign, message search, a WebRTC + DAVE spike for voice.
 
@@ -186,7 +185,7 @@ Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityBu
 ## 6. Reliability, quality, release
 | Pri | Item | Details |
 |---|---|---|
-| P0 | **Client version upkeep** | Automate or document bumping `discordVersionName/Code` (a script that reads the latest official APK version), because stale versions risk flags or broken features. |
+| P0 | ✅ **Client version upkeep** | **Status:** `scripts/discord-version.sh` reads the official app's version from a connected device (`dumpsys package com.discord`) and bumps `discordVersionName/Code`; `--check` only reports (exit 1 when behind), documented in the README. Reading Google Play instead was left out as too brittle. Left: run it in CI or a reminder (needs a device, so probably a monthly manual step). |
 | P1 | ◐ **Tests** | **Status:** unit tests for the markdown parser, autocomplete, links, notification rules, unread rules, emoji frecency and message extras. Left: PermissionStore, gateway fixtures. There are no tests at the moment. Add unit tests for the markdown parser (`ast/`), `UnreadRules`, the permission calculation (`PermissionStore`), the gateway event decoding (fixtures of real payloads), and DAO migrations. |
 | P1 | **Room migrations** | Make sure `CacheDatabase`/`AccountDatabase` have explicit migrations (or destructive for the cache only), so updates never crash on start. |
 | P1 | **CI** | A GitHub Actions workflow that builds the release, runs lint and unit tests on each push, and attaches a signed APK to tags. |

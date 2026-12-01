@@ -8,8 +8,9 @@ plugins {
 
 /*
  * The official Discord Android app this client presents itself as. This is the only
- * thing that needs bumping over time: copy both from the official app's
- * Settings -> (bottom of the page), e.g. "355.10 (355010)".
+ * thing that needs bumping over time: run scripts/discord-version.sh with a device that
+ * has the latest official app (it reads both from it), or copy them from the official
+ * app's Settings -> (bottom of the page), e.g. "355.10 (355010)".
  */
 val discordVersionName = "355.10"
 val discordVersionCode = 355010

@@ -65,3 +65,15 @@ Linux/macOS:
 ```
 
 Built APK will be at `app/build/outputs/apk/debug/app-debug.apk`
+
+### Keeping the Discord version current
+
+OpenCord presents itself to Discord as the official Android app, so its version
+(`discordVersionName`/`discordVersionCode` in `app/build.gradle.kts`) should follow the
+official app's releases. With a device connected over adb that has the latest official
+Discord app installed:
+
+```shell
+scripts/discord-version.sh          # bump to the device's version
+scripts/discord-version.sh --check  # only report (exits 1 when behind)
+```
