@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import tools.senko.opencord.ui.components.OCBasicTextField
+import tools.senko.opencord.ui.components.emoji.EmojiPickerSheet
 import tools.senko.opencord.ui.viewmodel.ChatInputViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -85,6 +86,19 @@ fun ChatInput(
             focusRequester.requestFocus()
             keyboard?.show()
         }
+    }
+
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    if (showEmojiPicker) {
+        EmojiPickerSheet(
+            guildId = viewModel.openGuildId,
+            onPick = {
+                showEmojiPicker = false
+                viewModel.insertEmoji(it)
+                focusRequester.requestFocus()
+            },
+            onDismiss = { showEmojiPicker = false },
+        )
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -146,6 +160,15 @@ fun ChatInput(
                         isEmpty = isEmpty,
                         hint = hint,
                         innerTextField = innerTextField,
+                        trailing = {
+                            IconButton(onClick = { showEmojiPicker = true }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mood),
+                                    contentDescription = stringResource(R.string.composer_emoji),
+                                    tint = LocalContentColor.current.copy(alpha = 0.7f),
+                                )
+                            }
+                        },
                     )
                 },
             )
@@ -218,6 +241,7 @@ private fun InputInnerTextField(
     isEmpty: Boolean,
     hint: @Composable () -> Unit,
     innerTextField: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
 ) {
     // Raised above the chat behind it: lighter than it in light themes, and in dark ones too
     val colors = MaterialTheme.colorScheme
@@ -227,19 +251,23 @@ private fun InputInnerTextField(
             shape = MaterialTheme.shapes.large,
             color = if (isLight) colors.surface else colors.surfaceContainerHighest,
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(16.dp),
-            ) {
-                innerTextField()
-                CompositionLocalProvider(
-                    LocalContentColor provides LocalContentColor.current.copy(alpha = 0.7f),
-                    LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
                 ) {
-                    if (isEmpty) {
-                        hint()
+                    innerTextField()
+                    CompositionLocalProvider(
+                        LocalContentColor provides LocalContentColor.current.copy(alpha = 0.7f),
+                        LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                    ) {
+                        if (isEmpty) {
+                            hint()
+                        }
                     }
                 }
+                trailing()
             }
         }
     }

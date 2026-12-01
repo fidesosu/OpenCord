@@ -5,6 +5,10 @@ import tools.senko.opencord.store.MemberListRow
 import tools.senko.opencord.store.ChannelStore
 import tools.senko.opencord.store.PrivateChannelStore
 import tools.senko.opencord.store.EmojiStore
+import tools.senko.opencord.manager.EmojiFrecency
+import tools.senko.opencord.domain.emoji.DomainEmoji
+import tools.senko.opencord.domain.emoji.DomainGuildEmoji
+import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
 import tools.senko.opencord.store.RelationshipStore
 import tools.senko.opencord.store.DomainRelationship
 import tools.senko.opencord.gateway.DiscordGateway
@@ -53,6 +57,7 @@ class ChatInputViewModel(
     private val emojiStore: EmojiStore,
     private val relationshipStore: RelationshipStore,
     private val gateway: DiscordGateway,
+    private val frecency: EmojiFrecency,
 ) : BasePersistenceViewModel(persistentDataManager) {
     /** What can be put in place of the @name, #channel or :emoji: being typed */
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
@@ -80,13 +85,31 @@ class ChatInputViewModel(
 
     fun pickSuggestion(suggestion: Suggestion) {
         val current = query ?: return
-        picked[suggestion.display] = suggestion
-        val (text, newCursor) = Autocomplete.apply(pendingContent, cursor, current, suggestion)
+        val added = Autocomplete.register(picked, suggestion)
+        if (suggestion is Suggestion.Emoji) frecency.record(suggestion.emoji)
+        val (text, newCursor) = Autocomplete.apply(pendingContent, cursor, current, added)
         pendingContent = text
         cursor = newCursor
         cursorRequest = newCursor
         suggestions = emptyList()
         query = null
+    }
+
+    /** The open channel's guild, null in DMs */
+    val openGuildId: Long?
+        get() = openChannel.value.guildId.takeIf { it > 0 }
+
+    /** Puts an emoji from the picker at the cursor */
+    fun insertEmoji(emoji: DomainEmoji) {
+        frecency.record(emoji)
+        val inserted = when (emoji) {
+            is DomainUnicodeEmoji -> emoji.emoji
+            is DomainGuildEmoji -> Autocomplete.register(picked, Suggestion.Emoji(emoji)).display + " "
+            else -> return
+        }
+        val (text, newCursor) = Autocomplete.insert(pendingContent, cursor, inserted)
+        cursorRequest = newCursor
+        setPendingMessage(text, newCursor)
     }
 
     private fun updateSuggestions(text: String) {

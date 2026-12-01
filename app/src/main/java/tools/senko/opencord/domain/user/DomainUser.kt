@@ -69,6 +69,7 @@ fun ApiUser.toDomain(): DomainUser {
             email = email, // Phone-only accounts have none
             phone = phone,
             locale = locale,
+            premiumType = premiumType ?: 0,
         )
         premium != null -> DomainUserPrivateReady(
             id = id.value,

@@ -49,4 +49,27 @@ class AutocompleteTest {
         val names = listOf("bigsenko", "senko", "sen")
         assertEquals(listOf("sen", "senko", "bigsenko"), Autocomplete.rank(names, "sen") { listOf(it) })
     }
+
+    @Test
+    fun insertPutsTextAtTheCursor() {
+        assertEquals("hi 👋 there" to 5, Autocomplete.insert("hi  there", 3, "👋"))
+        assertEquals("👋" to 2, Autocomplete.insert("", 7, "👋"))
+    }
+
+    @Test
+    fun sameNamedEmojiGetAnAliasAndAreSentAsThemselves() {
+        val other = Suggestion.Emoji(DomainGuildEmoji(6, "blobwave", animated = true))
+        val picked = mutableMapOf<String, Suggestion>()
+        val first = Autocomplete.register(picked, emoji)
+        val second = Autocomplete.register(picked, other)
+        val again = Autocomplete.register(picked, other)
+
+        assertEquals(":blobwave:", first.display)
+        assertEquals(":blobwave~1:", second.display)
+        assertEquals(":blobwave~1:", again.display)
+        assertEquals(
+            "<:blobwave:5> <a:blobwave:6>",
+            Autocomplete.expand(":blobwave: :blobwave~1:", picked.values),
+        )
+    }
 }

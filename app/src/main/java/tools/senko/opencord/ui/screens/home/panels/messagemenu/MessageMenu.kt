@@ -1,7 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
 import tools.senko.opencord.domain.message.DomainMessage
-import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
 import tools.senko.opencord.ui.components.emoji.EmojiPickerSheet
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -27,9 +26,10 @@ fun MessageMenu(
 
     if (showEmojiPicker) {
         EmojiPickerSheet(
+            guildId = viewModel.message?.guildId,
             onPick = { emoji ->
                 showEmojiPicker = false
-                viewModel.onReact(DomainUnicodeEmoji(emoji))
+                viewModel.onReact(emoji)
             },
             onDismiss = { showEmojiPicker = false },
         )

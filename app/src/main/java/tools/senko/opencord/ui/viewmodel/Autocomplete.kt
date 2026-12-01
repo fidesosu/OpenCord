@@ -28,9 +28,10 @@ sealed interface Suggestion {
         override val raw get() = "<#${channel.id}>"
     }
 
-    data class Emoji(val emoji: DomainGuildEmoji) : Suggestion {
+    /** [alias] tells apart two picked emoji with the same name, like Discord's :name~1: */
+    data class Emoji(val emoji: DomainGuildEmoji, val alias: String? = null) : Suggestion {
         override val key get() = "e${emoji.id}"
-        override val display get() = ":${emoji.name}:"
+        override val display get() = ":${alias ?: emoji.name}:"
         override val raw get() = "<${if (emoji.animated) "a" else ""}:${emoji.name}:${emoji.id}>"
     }
 }
@@ -58,6 +59,34 @@ object Autocomplete {
         val inserted = suggestion.display + " "
         val after = text.substring(cursor.coerceIn(0, text.length)).removePrefix(" ")
         return (text.substring(0, query.start) + inserted + after) to (query.start + inserted.length)
+    }
+
+    /**
+     * Puts [inserted] at [cursor], e.g. an emoji from the picker.
+     * @return the new text and where the cursor goes
+     */
+    fun insert(text: String, cursor: Int, inserted: String): Pair<String, Int> {
+        val at = cursor.coerceIn(0, text.length)
+        return (text.substring(0, at) + inserted + text.substring(at)) to (at + inserted.length)
+    }
+
+    /**
+     * Adds [suggestion] to the ones [picked] for this message, keyed by what's shown in the input.
+     * An emoji whose :name: is taken by a different one gets an alias (:name~1:), so each is
+     * sent as itself.
+     * @return the suggestion as added, which may have an alias
+     */
+    fun register(picked: MutableMap<String, Suggestion>, suggestion: Suggestion): Suggestion {
+        var added = suggestion
+        if (suggestion is Suggestion.Emoji) {
+            var n = 0
+            while (picked[added.display].let { it != null && it.key != suggestion.key }) {
+                n++
+                added = suggestion.copy(alias = "${suggestion.emoji.name}~$n")
+            }
+        }
+        picked[added.display] = added
+        return added
     }
 
     /**

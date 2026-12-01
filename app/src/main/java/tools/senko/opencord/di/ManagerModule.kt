@@ -2,6 +2,8 @@ package tools.senko.opencord.di
 
 import org.koin.core.qualifier.named
 import tools.senko.opencord.manager.AttachmentUploaderImpl
+import tools.senko.opencord.manager.EmojiFrecency
+import tools.senko.opencord.manager.EmojiFrecencyImpl
 import tools.senko.opencord.manager.AttachmentUploader
 import tools.senko.opencord.manager.AppearanceManagerImpl
 import tools.senko.opencord.manager.AppearanceManager
@@ -50,4 +52,7 @@ val managerModule = module {
     singleOf(::ToastManagerImpl) bind ToastManager::class
     singleOf(::DownloadManagerImpl) bind DownloadManager::class
     single<NetworkMonitor> { NetworkMonitorImpl(androidContext()) }
+    single<EmojiFrecency> {
+        EmojiFrecencyImpl(androidContext().getSharedPreferences("emoji", Context.MODE_PRIVATE))
+    }
 }

@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.update
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.GuildCreateEvent
+import tools.senko.opencord.gateway.event.GuildDeleteEvent
+import tools.senko.opencord.gateway.event.GuildEmojisUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.rest.models.emoji.ApiGuildEmoji
@@ -35,6 +37,13 @@ class EmojiStoreImpl(
         gateway.onEvent<GuildCreateEvent> { event ->
             val emojis = event.data.emojis ?: return@onEvent
             _emojis.update { it + (event.data.id.value to emojis.usable()) }
+        }
+        gateway.onEvent<GuildEmojisUpdateEvent> { event ->
+            _emojis.update { it + (event.data.guildId.value to event.data.emojis.usable()) }
+        }
+        gateway.onEvent<GuildDeleteEvent> { event ->
+            // Unavailable means an outage; the guild comes back with GUILD_CREATE
+            if (!event.data.unavailable) _emojis.update { it - event.data.id.value }
         }
     }
 }

@@ -121,6 +121,9 @@ class EventDeserializationStrategy(
                     data = decoder.decodeSerializableValue(JsonObject.serializer()),
                 )
             }
+            EventName.GuildEmojisUpdate -> GuildEmojisUpdateEvent(
+                data = decoder.decodeSerializableValue(GuildEmojisUpdateData.serializer()),
+            )
             EventName.GuildRoleCreate -> GuildRoleCreateEvent(
                 data = decoder.decodeSerializableValue(GuildRoleData.serializer()),
             )

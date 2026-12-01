@@ -18,6 +18,7 @@ enum class EventName(val eventName: String) {
     GuildCreate("GUILD_CREATE"),
     GuildUpdate("GUILD_UPDATE"),
     GuildDelete("GUILD_DELETE"),
+    GuildEmojisUpdate("GUILD_EMOJIS_UPDATE"),
     ChannelCreate("CHANNEL_CREATE"),
     ChannelUpdate("CHANNEL_UPDATE"),
     ChannelDelete("CHANNEL_DELETE"),

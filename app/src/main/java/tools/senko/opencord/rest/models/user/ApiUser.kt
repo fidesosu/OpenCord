@@ -80,6 +80,10 @@ data class ApiUser(
 
     @SerialName("premium")
     val premium: Boolean? = null,
+
+    /** 0: none, 1: Nitro Classic, 2: Nitro, 3: Nitro Basic. Only on the current user */
+    @SerialName("premium_type")
+    val premiumType: Int? = null,
 )
 
 // TODO: figure out a way to get rid of this

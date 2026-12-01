@@ -1,5 +1,7 @@
 package tools.senko.opencord.store
 
+import tools.senko.opencord.domain.user.DomainUserPrivate
+
 import tools.senko.opencord.db.database.AccountDatabase
 import tools.senko.opencord.db.entity.EntityAccount
 import tools.senko.opencord.domain.user.DomainUser
@@ -17,6 +19,9 @@ interface CurrentUserStore {
 
     suspend fun getCurrentUser(): DomainUser?
 
+    /** Any Nitro tier: custom emoji from every server, animated emoji */
+    val hasNitro: Boolean
+
     /** Forgets the current account's data, for switching accounts */
     fun clear()
 }
@@ -33,6 +38,7 @@ class CurrentUserStoreImpl(
 
     override fun observeCurrentUser() = events
     override suspend fun getCurrentUser() = currentUser
+    override val hasNitro get() = ((currentUser as? DomainUserPrivate)?.premiumType ?: 0) > 0
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun clear() {

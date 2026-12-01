@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.emoji.DomainEmoji
-import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
+import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.domain.message.DomainMessage
 import tools.senko.opencord.domain.message.url
 import tools.senko.opencord.manager.ClipboardManager
@@ -50,6 +50,8 @@ class MessageMenuViewModel(
     private val permissions: PermissionStore,
     private val channels: ChannelStore,
     private val unreads: tools.senko.opencord.store.UnreadStore,
+    private val emojiStore: tools.senko.opencord.store.EmojiStore,
+    private val frecency: tools.senko.opencord.manager.EmojiFrecency,
     val actionRegistry: MessageActionRegistry,
 ) : ViewModel() {
     sealed interface State {
@@ -108,7 +110,19 @@ class MessageMenuViewModel(
         state = State.Closing
     }
 
+    /** The most used emoji that can be used on this message */
+    private fun quickReactions(guildId: Long?): List<DomainEmoji> {
+        val all = emojiStore.emojis.value
+        val nitro = currentUserStore.hasNitro
+        return frecency.frequent.value.filter { emoji ->
+            emoji !is DomainGuildEmoji ||
+                (nitro && all.values.any { list -> list.any { it.id == emoji.id } }) ||
+                (!emoji.animated && all[guildId].orEmpty().any { it.id == emoji.id })
+        }.take(QUICK_REACTIONS)
+    }
+
     fun onReact(emoji: DomainEmoji) {
+        frecency.record(emoji)
         val msg = message ?: return
         state = State.Closing
         runAction(R.string.message_error_react) {
@@ -192,20 +206,7 @@ class MessageMenuViewModel(
                 return@launch
             }
 
-            // TODO: frequent emojis
-            val emojis = arrayOf(
-                "\uD83D\uDDFF",
-                "\uD83D\uDC80",
-                "\uD83D\uDE2D",
-                "\uD83D\uDE15",
-                "\uD83D\uDE44",
-                "⭐",
-            )
-            frequentReactions.addAll(
-                emojis.map {
-                    DomainUnicodeEmoji(it)
-                },
-            )
+            frequentReactions.addAll(quickReactions(message.guildId))
 
             val own = currentUser.id == message.author.id
             val isDm = message.guildId == null && permissions.guildOf(message.channelId) == null
@@ -248,3 +249,5 @@ class MessageMenuViewModel(
 
 /** Newer permission for pinning without Manage Messages; not in [DomainPermission] yet */
 private const val PIN_MESSAGES = 1L shl 51
+
+private const val QUICK_REACTIONS = 6

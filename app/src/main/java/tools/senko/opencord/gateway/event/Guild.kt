@@ -1,6 +1,7 @@
 package tools.senko.opencord.gateway.event
 
 import tools.senko.opencord.gateway.dto.GuildDeleteData
+import tools.senko.opencord.gateway.dto.GuildEmojisUpdateData
 import tools.senko.opencord.gateway.dto.GuildMemberUpdateData
 import tools.senko.opencord.gateway.dto.GuildRoleData
 import tools.senko.opencord.gateway.dto.GuildRoleDeleteData
@@ -16,6 +17,10 @@ data class GuildUpdateEvent(
 
 data class GuildDeleteEvent(
     val data: GuildDeleteData
+) : Event
+
+data class GuildEmojisUpdateEvent(
+    val data: GuildEmojisUpdateData
 ) : Event
 
 data class GuildRoleCreateEvent(

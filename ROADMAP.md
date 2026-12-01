@@ -35,9 +35,8 @@ Until then versions are 0.x.
 - [ ] Invite, sticker and forwarded-message rendering; polls; components (buttons)
       (done: stickers, forwards, polls with voting, invite links open a join dialog; left: invite cards, components)
 - [ ] Message search
-- [x] Emoji picker for reactions (unicode)
-- [ ] Emoji picker in the input; custom emoji; mention autocomplete (@user, #channel, :emoji:)
-      (done: autocomplete for all three, with custom emoji; left: the picker in the input)
+- [x] Emoji picker for reactions (unicode and custom)
+- [x] Emoji picker in the input; custom emoji; mention autocomplete (@user, #channel, :emoji:)
 - [x] Typing indicator
 
 ### Guilds and channels
