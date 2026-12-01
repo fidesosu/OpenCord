@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files kept for attachments: photos from the camera app, pasted images -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="received" path="received/" />
+</paths>

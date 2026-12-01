@@ -1,5 +1,8 @@
 package tools.senko.opencord.manager
 
+import java.io.File
+import androidx.core.content.FileProvider
+import android.webkit.MimeTypeMap
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -50,6 +53,13 @@ interface AttachmentUploader {
     /** Reads a picked file's name, size and type; null if it can't be read */
     suspend fun describe(uri: Uri): PendingAttachment?
 
+    /**
+     * Copies content another app handed over (a pasted image, one from the keyboard) into
+     * the app's cache, since the permission to read it can end before the message is sent.
+     * Returns the copy's uri, or null if it can't be read.
+     */
+    suspend fun keepCopy(uri: Uri): Uri?
+
     /** Uploads [attachments] for a message in [channelId], returning what to send with it */
     suspend fun upload(channelId: Long, attachments: List<PendingAttachment>): List<MessageAttachmentBody>
 }
@@ -76,6 +86,25 @@ class AttachmentUploaderImpl(
             size = size ?: return@withContext null,
             mimeType = resolver.getType(uri),
         )
+    }
+
+    override suspend fun keepCopy(uri: Uri): Uri? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val described = describe(uri)
+        val extension = resolver.getType(uri)?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        val name = described?.filename?.takeIf { '.' in it }
+            ?: "pasted_${System.currentTimeMillis()}${extension?.let { ".$it" }.orEmpty()}"
+        val dir = File(context.cacheDir, "received").apply { mkdirs() }
+        // Copies from earlier messages are uploaded by now; keep the cache from growing
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > MAX_COPY_AGE_MS }?.forEach { it.delete() }
+        val file = File(File(dir, System.nanoTime().toString()).apply { mkdirs() }, name.replace('/', '_'))
+        try {
+            resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: return@withContext null
+        } catch (e: Exception) {
+            file.delete()
+            return@withContext null
+        }
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
 
     override suspend fun upload(
@@ -122,3 +151,5 @@ class AttachmentUploaderImpl(
         attachment.progress = 1f
     }
 }
+
+private const val MAX_COPY_AGE_MS = 24 * 60 * 60 * 1000L

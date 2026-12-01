@@ -192,6 +192,13 @@ class ChatInputViewModel(
         }
     }
 
+    /** Images pasted or sent from the keyboard: kept as copies, then attached */
+    fun addReceivedContent(uris: List<Uri>) {
+        viewModelScope.launch {
+            addAttachments(uris.mapNotNull { uploader.keepCopy(it) })
+        }
+    }
+
     fun removeAttachment(attachment: PendingAttachment) {
         if (!uploading) attachments.remove(attachment)
     }
@@ -213,6 +220,13 @@ class ChatInputViewModel(
         this.cursor = cursor
         updateSuggestions(content)
         if (mode !is ComposerMode.Edit) startTyping()
+    }
+
+    /** The cursor moved without the text changing: the word being completed may be another */
+    fun moveCursor(cursor: Int) {
+        if (cursor == this.cursor) return
+        this.cursor = cursor
+        updateSuggestions(pendingContent)
     }
 
     fun cancelMode() {

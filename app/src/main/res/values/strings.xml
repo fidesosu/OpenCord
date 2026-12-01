@@ -217,6 +217,8 @@
     <string name="composer_attach">Add attachment</string>
     <string name="composer_attach_media">Photos &amp; videos</string>
     <string name="composer_attach_files">Files</string>
+    <string name="composer_attach_camera">Camera</string>
+    <string name="composer_no_camera">No camera app found</string>
     <string name="composer_remove_attachment">Remove %1$s</string>
     <string name="composer_too_many_files">You can send up to %1$d files at once</string>
     <string name="composer_error_send">Couldn\'t send the message</string>

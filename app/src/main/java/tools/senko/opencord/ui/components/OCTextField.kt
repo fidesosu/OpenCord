@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.components
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -77,5 +80,27 @@ fun OCBasicTextField(
         maxLines = maxLines,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = decorationBox,
+    )
+}
+
+/** A text field on [TextFieldState], which (unlike the others) can receive images from the keyboard and clipboard */
+@Composable
+fun OCBasicTextField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = contentColorFor(containerColor),
+    maxLines: Int = Int.MAX_VALUE,
+    decorator: TextFieldDecorator? = null,
+) {
+    BasicTextField(
+        state = state,
+        modifier = modifier,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = contentColor,
+        ),
+        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorator = decorator,
     )
 }

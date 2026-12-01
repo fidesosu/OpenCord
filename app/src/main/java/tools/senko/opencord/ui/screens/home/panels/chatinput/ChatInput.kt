@@ -1,5 +1,18 @@
 package tools.senko.opencord.ui.screens.home.panels.chatinput
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.MediaType
+import java.io.File
+import androidx.core.content.FileProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.widget.Toast
+import android.content.Context
+import android.content.ActivityNotFoundException
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import tools.senko.opencord.ui.components.OCSize
@@ -138,24 +151,46 @@ fun ChatInput(
 
             // The text lives in the view model; the cursor here, moved when the view model
             // changes the text (a suggestion picked, an edit started, the message sent)
-            var field by remember { mutableStateOf(TextFieldValue(viewModel.pendingContent)) }
+            val field = rememberTextFieldState(viewModel.pendingContent)
+            // The last text handed to the view model, so its echo isn't written back over newer typing
+            var lastSent by remember { mutableStateOf(viewModel.pendingContent) }
+            LaunchedEffect(field) {
+                snapshotFlow { field.text.toString() to field.selection.end }.collect { (text, cursor) ->
+                    if (text != viewModel.pendingContent) {
+                        lastSent = text
+                        viewModel.setPendingMessage(text, cursor)
+                    } else {
+                        viewModel.moveCursor(cursor)
+                    }
+                }
+            }
             val content = viewModel.pendingContent
-            if (field.text != content) {
-                val cursor = viewModel.cursorRequest ?: content.length
-                field = TextFieldValue(content, TextRange(cursor.coerceIn(0, content.length)))
+            LaunchedEffect(content) {
+                if (content != lastSent && field.text.toString() != content) {
+                    val cursor = (viewModel.cursorRequest ?: content.length).coerceIn(0, content.length)
+                    field.edit {
+                        replace(0, length, content)
+                        selection = TextRange(cursor)
+                    }
+                }
+                lastSent = content
                 viewModel.consumeCursorRequest()
             }
             OCBasicTextField(
                 modifier = Modifier
                     .weight(1f)
-                    .focusRequester(focusRequester),
-                value = field,
-                onValueChange = {
-                    field = it
-                    viewModel.setPendingMessage(it.text, it.selection.end)
-                },
+                    .focusRequester(focusRequester)
+                    // Images pasted from the clipboard or sent by the keyboard become attachments
+                    .contentReceiver { content ->
+                        if (mode is ComposerMode.Edit || !content.hasMediaType(MediaType.Image)) return@contentReceiver content
+                        val uris = mutableListOf<Uri>()
+                        val rest = content.consume { item -> item.uri?.also { uris += it } != null }
+                        if (uris.isNotEmpty()) viewModel.addReceivedContent(uris)
+                        rest
+                    },
+                state = field,
                 maxLines = 7,
-                decorationBox = { innerTextField ->
+                decorator = { innerTextField ->
                     InputInnerTextField(
                         isEmpty = isEmpty,
                         hint = hint,
@@ -307,6 +342,13 @@ private fun AttachButton(onPicked: (List<Uri>) -> Unit) {
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) onPicked(uris) }
 
+    // The camera app writes the photo into a file of ours, shared through the FileProvider
+    val context = LocalContext.current
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val takePicture = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { saved -> photoUri?.let { if (saved) onPicked(listOf(it)) } }
+
     Box {
         FilledTonalIconButton(onClick = { menuOpen = true }) {
             Icon(
@@ -321,6 +363,20 @@ private fun AttachButton(onPicked: (List<Uri>) -> Unit) {
                 onClick = {
                     menuOpen = false
                     pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.composer_attach_camera)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_photo_camera), contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    val uri = newCameraFile(context)
+                    photoUri = uri
+                    try {
+                        takePicture.launch(uri)
+                    } catch (e: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.composer_no_camera, Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
             DropdownMenuItem(
@@ -429,3 +485,14 @@ private fun AttachmentPreviews(
         }
     }
 }
+
+/** A new, empty file for the camera app to write a photo into */
+private fun newCameraFile(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    // Photos from earlier messages are uploaded by now; keep the cache from growing
+    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > CAMERA_FILE_MAX_AGE_MS }?.forEach { it.delete() }
+    val file = File(dir, "IMG_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+}
+
+private const val CAMERA_FILE_MAX_AGE_MS = 24 * 60 * 60 * 1000L

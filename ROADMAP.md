@@ -27,7 +27,7 @@ Until then versions are 0.x.
 ### Messages
 - [ ] Media viewer (zoom, swipe between images, video playback, save/share)
 - [x] Upload attachments (photo picker, files), with progress
-- [ ] Attachments from the camera and the clipboard
+- [x] Attachments from the camera and the clipboard
 - [x] Unread and mention badges on guilds and DMs; channels marked read while viewed
 - [x] Manual mark as read / unread
 - [x] Jump to replied message, jump to present; older messages load on scroll
