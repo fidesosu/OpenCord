@@ -256,6 +256,7 @@ fun ChannelItem(
             // Voice channels can't be joined yet
             selected = !isVoice && isSelected,
             showUnread = !isVoice && itemData.isUnread,
+            muted = itemData.muted,
             mentionCount = if (isVoice) 0 else itemData.mentionCount,
             onClick = if (isVoice) ({}) else onClick,
             onLongClick = { onLongClick(itemData) },

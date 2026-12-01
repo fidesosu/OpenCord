@@ -1,5 +1,7 @@
 package tools.senko.opencord.store
 
+import tools.senko.opencord.notifications.IncomingMessage
+import tools.senko.opencord.notifications.NotificationRules
 import tools.senko.opencord.util.Logger
 import tools.senko.opencord.rest.service.DiscordApiService
 import kotlinx.coroutines.flow.update
@@ -75,6 +77,8 @@ class UnreadStoreImpl(
     private val cache: CacheDatabase,
     private val api: DiscordApiService,
     private val logger: Logger,
+    private val permissionStore: PermissionStore,
+    private val guildSettingsStore: GuildSettingsStore,
 ) : UnreadStore {
     private val _states = MutableStateFlow<Map<Long, DomainUnreadState>>(emptyMap())
     override val states: StateFlow<Map<Long, DomainUnreadState>> = _states.asStateFlow()
@@ -185,16 +189,28 @@ class UnreadStoreImpl(
                 return@onEvent
             }
 
-            val meMentioned = when {
-                // Every message in a DM counts as a mention
-                event.data.guildId == null -> true
-                event.data.mentionEveryone -> true
-                event.data.mentions.any { it.id.value == currentUserId } -> true
-                else -> false
-            }
+            val channelId = event.data.channelId.value
+            val guildId = event.data.guildId?.value ?: permissionStore.guildOf(channelId)
+            val settings = guildSettingsStore.settings.value[guildId ?: 0L]
+            val incoming = IncomingMessage(
+                authorId = event.data.author.id.value,
+                channelId = channelId,
+                parentChannelIds = emptyList(),
+                guildId = guildId,
+                mentionedUserIds = event.data.mentions.map { it.id.value },
+                mentionedRoleIds = event.data.mentionRoles.map { it.value },
+                mentionsEveryone = event.data.mentionEveryone,
+            )
+            // Like Discord's own count: role mentions count, suppressed @everyone/@roles don't,
+            // and neither do messages in muted DMs. Mentions in muted guild channels still count.
+            val meMentioned = NotificationRules.mentionsMe(
+                message = incoming,
+                myUserId = currentUserId ?: return@onEvent,
+                myRoleIds = guildId?.let { permissionStore.myRoles(it) }.orEmpty(),
+                settings = settings,
+            ) && !(guildId == null && NotificationRules.isMuted(settings, listOf(channelId), System.currentTimeMillis()))
 
             if (meMentioned) {
-                val channelId = event.data.channelId.value
                 _states.update { states ->
                     val state = states[channelId] ?: DomainUnreadState(channelId, 0, 0)
                     states + (channelId to state.copy(mentionCount = state.mentionCount + 1))

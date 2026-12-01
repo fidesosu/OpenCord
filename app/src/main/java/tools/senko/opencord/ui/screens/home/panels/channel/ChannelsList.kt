@@ -11,6 +11,7 @@ import tools.senko.opencord.manager.ClipboardManager
 import tools.senko.opencord.manager.ToastManager
 import tools.senko.opencord.ui.components.ActionSheet
 import tools.senko.opencord.ui.components.SheetAction
+import tools.senko.opencord.ui.components.rememberNotificationMenu
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +34,8 @@ fun ChannelsList(
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
     var menuFor by remember { mutableStateOf<ChannelsViewModel.ChannelItemData?>(null) }
+    val notificationMenu = rememberNotificationMenu()
+    notificationMenu.Sheets()
     menuFor?.let { item ->
         val channel = item.channel
         ActionSheet(
@@ -42,6 +45,7 @@ fun ChannelsList(
                 SheetAction(stringResource(R.string.channel_action_mark_read), R.drawable.ic_mark_unread) {
                     viewModel.markChannelRead(channel.id)
                 },
+            ) + notificationMenu.menuActions(channel.guildId, channel.id, channel.name) + listOf(
                 SheetAction(stringResource(R.string.channel_action_copy_link), R.drawable.ic_link) {
                     clipboard.setLink("https://discord.com/channels/${channel.guildId}/${channel.id}")
                     toasts.showToast(R.string.toast_copied_link)

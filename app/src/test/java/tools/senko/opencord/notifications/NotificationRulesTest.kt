@@ -11,12 +11,12 @@ class NotificationRulesTest {
     private fun message(
         guildId: Long? = 10,
         channelId: Long = 100,
-        parent: Long? = null,
+        parents: List<Long> = emptyList(),
         author: Long = 2,
         users: List<Long> = emptyList(),
         roles: List<Long> = emptyList(),
         everyone: Boolean = false,
-    ) = IncomingMessage(author, channelId, parent, guildId, users, roles, everyone)
+    ) = IncomingMessage(author, channelId, parents, guildId, users, roles, everyone)
 
     private fun notifies(
         message: IncomingMessage,
@@ -69,11 +69,35 @@ class NotificationRulesTest {
     @Test
     fun threadsFollowTheirChannel() {
         val settings = GuildNotificationSettings(channels = mapOf(100L to ChannelNotificationSettings(muted = true)))
-        assertFalse(notifies(message(channelId = 555, parent = 100, users = listOf(me)), settings))
+        assertFalse(notifies(message(channelId = 555, parents = listOf(100), users = listOf(me)), settings))
     }
 
     @Test
     fun mutedGuildIsSilent() {
         assertFalse(notifies(message(users = listOf(me)), GuildNotificationSettings(muted = true)))
+    }
+
+    @Test
+    fun mutedCategoryMutesItsChannelsAndTheirThreads() {
+        val settings = GuildNotificationSettings(channels = mapOf(7L to ChannelNotificationSettings(muted = true)))
+        assertFalse(notifies(message(parents = listOf(7), users = listOf(me)), settings))
+        assertFalse(notifies(message(channelId = 555, parents = listOf(100, 7), users = listOf(me)), settings))
+    }
+
+    @Test
+    fun timedMuteEnds() {
+        val ended = GuildNotificationSettings(muted = true, muteEndsAt = 1_000)
+        assertTrue(NotificationRules.shouldNotify(message(users = listOf(me)), me, emptyList(), ended, Level.Mentions, null, now = 2_000))
+        assertFalse(NotificationRules.shouldNotify(message(users = listOf(me)), me, emptyList(), ended, Level.Mentions, null, now = 500))
+    }
+
+    @Test
+    fun mentionsRespectSuppressFlags() {
+        val suppressed = GuildNotificationSettings(suppressEveryone = true, suppressRoles = true)
+        assertFalse(NotificationRules.mentionsMe(message(everyone = true), me, emptyList(), suppressed))
+        assertFalse(NotificationRules.mentionsMe(message(roles = listOf(5)), me, listOf(5L), suppressed))
+        assertTrue(NotificationRules.mentionsMe(message(roles = listOf(5)), me, listOf(5L), null))
+        assertTrue(NotificationRules.mentionsMe(message(users = listOf(me)), me, emptyList(), suppressed))
+        assertTrue(NotificationRules.mentionsMe(message(guildId = null), me, emptyList(), null))
     }
 }

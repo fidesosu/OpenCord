@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Dispatchers
 import tools.senko.opencord.domain.channel.DomainUnreadState
 import tools.senko.opencord.store.UnreadRules
+import tools.senko.opencord.store.GuildSettingsStore
+import tools.senko.opencord.notifications.GuildNotificationSettings
+import tools.senko.opencord.notifications.NotificationRules
 import tools.senko.opencord.store.PermissionStore
 import tools.senko.opencord.store.LastMessageStore
 import tools.senko.opencord.store.UnreadStore
@@ -28,6 +31,7 @@ class GuildsViewModel(
     private val unreadStore: UnreadStore,
     private val lastMessageStore: LastMessageStore,
     private val permissionStore: PermissionStore,
+    private val guildSettingsStore: GuildSettingsStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     var state by mutableStateOf<State>(State.Loading, referentialEqualityPolicy())
         private set
@@ -46,31 +50,29 @@ class GuildsViewModel(
     var directMessagesMentions by mutableStateOf(0)
         private set
 
-    private class GuildUnread(val unread: Boolean, val mentions: Int)
-
     /** Works out each guild's unread dot and mention badge from the channels the user can see */
     private fun computeUnreads(
         guildIds: List<Long>,
         states: Map<Long, DomainUnreadState>,
         lastIds: Map<Long, Long>,
-    ): Pair<Map<Long, GuildUnread>, Int> {
+        settings: Map<Long, GuildNotificationSettings>,
+    ): Pair<Map<Long, UnreadRules.GuildUnread>, Int> {
+        val now = System.currentTimeMillis()
         val byGuild = guildIds.associateWith { guildId ->
-            val floor = permissionStore.joinedSnowflake(guildId)
-            var unread = false
-            var mentions = 0
-            for (channel in permissionStore.visibleChannels(guildId)) {
-                val state = states[channel.id]
-                mentions += state?.mentionCount ?: 0
-                if (!unread && UnreadRules.countsTowardGuild(channel.type)) {
-                    unread = UnreadRules.isUnread(lastIds[channel.id], state, floor)
-                }
-            }
-            GuildUnread(unread, mentions)
+            UnreadRules.guildUnread(
+                channels = permissionStore.visibleChannels(guildId),
+                states = states,
+                lastIds = lastIds,
+                settings = settings[guildId],
+                now = now,
+                floor = permissionStore.joinedSnowflake(guildId),
+            )
         }
+        // Muted DMs don't add to the badge on the DM button
+        val dmSettings = settings[0L]
         val dmMentions = states.values.sumOf { state ->
-            if (permissionStore.guildOf(state.channelId) == null && lastIds.containsKey(state.channelId)) {
-                state.mentionCount
-            } else 0
+            val isDm = permissionStore.guildOf(state.channelId) == null && lastIds.containsKey(state.channelId)
+            if (isDm && !NotificationRules.isMuted(dmSettings, listOf(state.channelId), now)) state.mentionCount else 0
         }
         return byGuild to dmMentions
     }
@@ -80,21 +82,31 @@ class GuildsViewModel(
             unreadStore.states,
             lastMessageStore.lastMessageIds,
             permissionStore.version,
+            guildSettingsStore.settings,
             snapshotFlow { listItems.mapNotNull { (it as? GuildItem.Guild)?.data?.id } },
-        ) { states, lastIds, _, guildIds -> Triple(guildIds, states, lastIds) }
+        ) { states, lastIds, _, settings, guildIds -> UnreadInputs(guildIds, states, lastIds, settings) }
             .debounce(100)
-            .map { (guildIds, states, lastIds) -> computeUnreads(guildIds, states, lastIds) }
+            .map { computeUnreads(it.guildIds, it.states, it.lastIds, it.settings) }
             .flowOn(Dispatchers.Default)
             .collectIn(viewModelScope) { (byGuild, dmMentions) ->
+                val now = System.currentTimeMillis()
                 for ((guildId, summary) in byGuild) {
                     guildItemRefs[guildId]?.apply {
                         unread = summary.unread
                         mentionCount = summary.mentions
+                        muted = guildSettingsStore.settings.value[guildId]?.isMuted(now) == true
                     }
                 }
                 directMessagesMentions = dmMentions
             }
     }
+
+    private class UnreadInputs(
+        val guildIds: List<Long>,
+        val states: Map<Long, DomainUnreadState>,
+        val lastIds: Map<Long, Long>,
+        val settings: Map<Long, GuildNotificationSettings>,
+    )
 
     /** Marks every channel the user can see in [guildId] read */
     fun markGuildRead(guildId: Long) {
@@ -217,6 +229,9 @@ class GuildsViewModel(
             var selected by mutableStateOf(selected)
             var unread by mutableStateOf(false)
             var mentionCount by mutableStateOf(0)
+
+            /** Muted guilds are drawn faded */
+            var muted by mutableStateOf(false)
 
             override val key get() = data.id
         }

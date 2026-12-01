@@ -5,6 +5,9 @@ import tools.senko.opencord.store.DomainPresence
 import tools.senko.opencord.domain.channel.DomainUnreadState
 import tools.senko.opencord.store.UnreadRules
 import tools.senko.opencord.store.UnreadStore
+import tools.senko.opencord.store.GuildSettingsStore
+import tools.senko.opencord.notifications.GuildNotificationSettings
+import tools.senko.opencord.notifications.NotificationRules
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +25,14 @@ class DirectMessagesViewModel(
     persistentDataManager: PersistentDataManager,
     unreadStore: UnreadStore,
     presenceStore: PresenceStore,
+    guildSettingsStore: GuildSettingsStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** The DMs' notification settings (key 0), for muted conversations */
+    private var dmSettings by mutableStateOf<GuildNotificationSettings?>(null)
+
+    private fun isMuted(channel: DomainPrivateChannel) =
+        NotificationRules.isMuted(dmSettings, listOf(channel.id), System.currentTimeMillis())
+
     var presences by mutableStateOf<Map<Long, DomainPresence>>(emptyMap())
         private set
 
@@ -34,10 +44,12 @@ class DirectMessagesViewModel(
     var readStates by mutableStateOf<Map<Long, DomainUnreadState>>(emptyMap())
         private set
 
+    // Muted conversations stay in the list, without looking unread or showing a count
     fun isUnread(channel: DomainPrivateChannel) =
-        UnreadRules.isUnread(channel.lastMessageId, readStates[channel.id])
+        !isMuted(channel) && UnreadRules.isUnread(channel.lastMessageId, readStates[channel.id])
 
-    fun mentionCount(channel: DomainPrivateChannel) = readStates[channel.id]?.mentionCount ?: 0
+    fun mentionCount(channel: DomainPrivateChannel) =
+        if (isMuted(channel)) 0 else readStates[channel.id]?.mentionCount ?: 0
 
     var channels by mutableStateOf(privateChannelStore.channels.value)
         private set
@@ -61,5 +73,6 @@ class DirectMessagesViewModel(
 
         unreadStore.states.collectIn(viewModelScope) { readStates = it }
         presenceStore.presences.collectIn(viewModelScope) { presences = it }
+        guildSettingsStore.settings.collectIn(viewModelScope) { dmSettings = it[0L] }
     }
 }

@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.components.message
 
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
@@ -36,7 +37,8 @@ fun MessageRegular(
     embeds: (@Composable () -> Unit)? = null,
     reactions: (@Composable () -> Unit)? = null,
 ) {
-    val backgroundColor = MaterialTheme.colorScheme.secondaryContainer
+    // Discord's mention yellow: a tint behind the message and a bar on its left edge
+    val mentionColor = MentionHighlight
     val highlight by animateColorAsState(
         targetValue = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
         animationSpec = tween(if (highlighted) 150 else 900),
@@ -52,7 +54,10 @@ fun MessageRegular(
                 onLongClick = onLongClick,
             )
             .drawBehind {
-                drawRect(if (mentioned) backgroundColor else Color.Unspecified)
+                if (mentioned) {
+                    drawRect(mentionColor.copy(alpha = 0.12f))
+                    drawRect(mentionColor, size = Size(2.dp.toPx(), size.height))
+                }
                 drawRect(highlight)
             },
     ) {
@@ -144,3 +149,5 @@ fun MessageRegular(
         }
     }
 }
+
+private val MentionHighlight = Color(0xFFF0B232)

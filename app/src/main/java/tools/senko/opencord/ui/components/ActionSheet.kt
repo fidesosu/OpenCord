@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.dp
 @Immutable
 data class SheetAction(
     val label: String,
-    @DrawableRes val icon: Int,
+    /** Null leaves the icon's space empty, e.g. for the unchecked options of a choice */
+    @DrawableRes val icon: Int?,
     val destructive: Boolean = false,
     val onClick: () -> Unit,
 )
@@ -52,7 +53,11 @@ fun ActionSheet(
                         }
                         .padding(horizontal = 24.dp, vertical = 14.dp),
                 ) {
-                    Icon(painterResource(action.icon), contentDescription = null, tint = color)
+                    if (action.icon != null) {
+                        Icon(painterResource(action.icon), contentDescription = null, tint = color)
+                    } else {
+                        Spacer(Modifier.size(24.dp))
+                    }
                     Text(action.label, style = MaterialTheme.typography.bodyLarge, color = color)
                 }
             }

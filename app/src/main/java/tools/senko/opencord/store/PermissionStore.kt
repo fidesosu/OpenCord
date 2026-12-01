@@ -56,6 +56,9 @@ interface PermissionStore {
      */
     fun joinedSnowflake(guildId: Long): Long
 
+    /** [channelId], then the channel a thread is in and the category, as far as known */
+    fun channelPath(channelId: Long): List<Long>
+
     /** The ids of the channels in [guildId] the current user can see, with their types */
     fun visibleChannels(guildId: Long): List<VisibleChannel>
 
@@ -120,6 +123,17 @@ class PermissionStoreImpl(
             channel.parentId?.let { guild.channels[it] } ?: return null
         } else channel
         computePermissions(guildId, guild, source)
+    }
+
+    override fun channelPath(channelId: Long): List<Long> = synchronized(lock) {
+        val guild = channelGuild[channelId]?.let { guilds[it] } ?: return listOf(channelId)
+        buildList {
+            var id: Long? = channelId
+            while (id != null && size < 4) {
+                add(id)
+                id = guild.channels[id]?.parentId
+            }
+        }
     }
 
     override fun visibleChannels(guildId: Long): List<PermissionStore.VisibleChannel> = synchronized(lock) {

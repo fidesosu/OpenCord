@@ -33,6 +33,8 @@ fun ChannelListRegularItem(
     modifier: Modifier = Modifier,
     mentionCount: Int = 0,
     onLongClick: (() -> Unit)? = null,
+    /** Muted channels are faded further than read ones */
+    muted: Boolean = false,
 ) {
     val indicatorFraction by animateFloatAsState(if (selected) 0.7f else 0.15f)
     val tonalElevation by animateDpAsState(if (selected) 5.dp else 0.dp)
@@ -65,7 +67,12 @@ fun ChannelListRegularItem(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProvideContentAlpha(if (showIndicator) ContentAlpha.full else ContentAlpha.medium) {
+                val alpha = when {
+                    showIndicator -> ContentAlpha.full
+                    muted -> ContentAlpha.extraLow
+                    else -> ContentAlpha.medium
+                }
+                ProvideContentAlpha(alpha) {
                     Box(
                         modifier = Modifier.size(24.dp),
                         contentAlignment = Alignment.Center,

@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tools.senko.opencord.R
-import tools.senko.opencord.domain.channel.DomainThreadChannel
 import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.domain.user.toDomain
 import tools.senko.opencord.gateway.DiscordGateway
@@ -105,12 +104,11 @@ class MessageNotifier(
         val channelId = message.channelId.value
         val guildId = message.guildId?.value ?: permissionStore.guildOf(channelId)
         val channel = if (guildId != null) channelStore.fetchChannel(channelId) else null
-        val parentId = (channel as? DomainThreadChannel)?.parentId
 
         val incoming = IncomingMessage(
             authorId = message.author.id.value,
             channelId = channelId,
-            parentChannelId = parentId,
+            parentChannelIds = permissionStore.channelPath(channelId).drop(1),
             guildId = guildId,
             mentionedUserIds = message.mentions.map { it.id.value },
             mentionedRoleIds = message.mentionRoles.map { it.value },

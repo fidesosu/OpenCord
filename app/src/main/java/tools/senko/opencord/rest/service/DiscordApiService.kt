@@ -1,5 +1,8 @@
 package tools.senko.opencord.rest.service
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
 import io.ktor.client.call.body
 import tools.senko.opencord.rest.body.AttachmentUploadsResponse
 import tools.senko.opencord.rest.body.AttachmentUploadsBody
@@ -59,6 +62,12 @@ interface DiscordApiService {
     suspend fun unpinMessage(channelId: Long, messageId: Long)
 
     suspend fun updateUserSettings(settings: ApiUserSettingsPartial): ApiUserSettings
+
+    /**
+     * Changes the user's notification settings for a guild, or the DMs when [guildId] is null.
+     * Returns the guild's whole settings entry, like USER_GUILD_SETTINGS_UPDATE.
+     */
+    suspend fun updateGuildSettings(guildId: Long?, body: JsonObject): JsonElement
     suspend fun startTyping(channelId: Long)
 
     /** Marks [channelId] read up to [messageId] */
@@ -202,6 +211,16 @@ class DiscordApiServiceImpl(
             client.patch(getUserSettingsUrl()) {
                 setBody(settings)
             }.body()
+        }
+    }
+
+    override suspend fun updateGuildSettings(guildId: Long?, body: JsonObject): JsonElement {
+        return withContext(Dispatchers.IO) {
+            val response = client.patch("$BASE/users/@me/guilds/${guildId ?: "@me"}/settings") {
+                setBody(body)
+            }
+            response.expectSuccess()
+            response.body()
         }
     }
 

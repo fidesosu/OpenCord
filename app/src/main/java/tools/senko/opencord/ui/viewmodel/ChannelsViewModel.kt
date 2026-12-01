@@ -11,6 +11,7 @@ import tools.senko.opencord.domain.channel.DomainUnreadState
 import tools.senko.opencord.domain.channel.DomainThreadChannel
 import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.store.*
+import tools.senko.opencord.notifications.NotificationRules
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import tools.senko.opencord.util.collectIn
 import kotlinx.coroutines.*
@@ -24,6 +25,7 @@ class ChannelsViewModel(
     private val lastMessageStore: LastMessageStore,
     private val unreadStore: UnreadStore,
     private val permissionStore: PermissionStore,
+    private val guildSettingsStore: GuildSettingsStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
     sealed interface State {
         object Unselected : State
@@ -44,13 +46,22 @@ class ChannelsViewModel(
         /** See [UnreadRules.isUnread] */
         private val readFloor: Long = 0L,
     ) {
+        /** Muted itself or through its category or channel; drawn dimmed, never unread-looking */
+        var muted by mutableStateOf(false)
+            private set
+
         private val _isUnread: Boolean
-            get() = (lastChannelMessageId ?: 0) > maxOf(lastUnreadMessageId ?: 0, readFloor)
+            get() = !muted && UnreadRules.isUnreadAfter(lastChannelMessageId, lastUnreadMessageId, readFloor)
 
         var channel by mutableStateOf(channel)
         var mentionCount by mutableStateOf(mentionCount)
         var isUnread by mutableStateOf(_isUnread)
             private set
+
+        fun updateMuted(muted: Boolean) {
+            this.muted = muted
+            isUnread = _isUnread
+        }
 
         /** Active threads in this channel, shown below it */
         val threads = mutableStateMapOf<Long, ChannelItemData>()
@@ -361,8 +372,18 @@ class ChannelsViewModel(
 
                 noCategoryChannels.clear()
                 noCategoryChannels.putAll(noCategoryItems)
+                applyMutes()
                 state = State.Loaded
             }
+        }
+    }
+
+    /** Marks the channels muted directly or through their category (or channel, for threads) */
+    private fun applyMutes() {
+        val settings = guildSettingsStore.settings.value[persistentGuildId]
+        val now = System.currentTimeMillis()
+        for ((id, item) in allChannelItems) {
+            item.updateMuted(NotificationRules.isChannelMuted(settings, permissionStore.channelPath(id), now))
         }
     }
 
@@ -408,5 +429,6 @@ class ChannelsViewModel(
         // Not in viewModelScope: switching servers calls load(), which would stop this and
         // leave the highlight on the previous channel
         openChannel.collectIn(longLivedScope) { updateSelectedChannel() }
+        guildSettingsStore.settings.collectIn(longLivedScope) { applyMutes() }
     }
 }

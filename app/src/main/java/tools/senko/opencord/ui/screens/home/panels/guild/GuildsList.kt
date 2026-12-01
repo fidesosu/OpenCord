@@ -9,6 +9,7 @@ import tools.senko.opencord.manager.ClipboardManager
 import tools.senko.opencord.manager.ToastManager
 import tools.senko.opencord.ui.components.ActionSheet
 import tools.senko.opencord.ui.components.SheetAction
+import tools.senko.opencord.ui.components.rememberNotificationMenu
 import tools.senko.opencord.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -31,6 +32,8 @@ fun GuildsList(
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
     var menuFor by remember { mutableStateOf<GuildsViewModel.GuildItem.Guild?>(null) }
+    val notificationMenu = rememberNotificationMenu()
+    notificationMenu.Sheets()
     menuFor?.let { item ->
         val guild = item.data
         ActionSheet(
@@ -40,6 +43,7 @@ fun GuildsList(
                 SheetAction(stringResource(R.string.guild_action_mark_read), R.drawable.ic_mark_unread) {
                     viewModel.markGuildRead(guild.id)
                 },
+            ) + notificationMenu.menuActions(guild.id, null, guild.name) + listOf(
                 SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
                     clipboard.setText(guild.id.toString())
                     toasts.showToast(R.string.toast_copied_id)

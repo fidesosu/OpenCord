@@ -3,6 +3,8 @@ package tools.senko.opencord.notifications
 /** A guild's (or the DMs') notification settings, from READY's user_guild_settings */
 data class GuildNotificationSettings(
     val muted: Boolean = false,
+    /** When a timed mute ends (epoch millis); null mutes until turned back on */
+    val muteEndsAt: Long? = null,
     /** [Level], or null to use the guild's default */
     val level: Level? = null,
     val suppressEveryone: Boolean = false,
@@ -10,20 +12,25 @@ data class GuildNotificationSettings(
     val channels: Map<Long, ChannelNotificationSettings> = emptyMap(),
 ) {
     enum class Level { All, Mentions, Nothing }
+
+    fun isMuted(now: Long) = muted && (muteEndsAt == null || muteEndsAt > now)
 }
 
 data class ChannelNotificationSettings(
     val muted: Boolean = false,
+    val muteEndsAt: Long? = null,
     /** Null to follow the guild */
     val level: GuildNotificationSettings.Level? = null,
-)
+) {
+    fun isMuted(now: Long) = muted && (muteEndsAt == null || muteEndsAt > now)
+}
 
 /** What's known about a new message, for deciding whether it notifies */
 data class IncomingMessage(
     val authorId: Long,
     val channelId: Long,
-    /** The channel a thread is in, whose settings threads follow */
-    val parentChannelId: Long?,
+    /** The channels/categories [channelId] is in, nearest first, whose settings it follows */
+    val parentChannelIds: List<Long>,
     /** Null for DMs */
     val guildId: Long?,
     val mentionedUserIds: Collection<Long>,
@@ -42,28 +49,50 @@ object NotificationRules {
         guildDefault: GuildNotificationSettings.Level,
         /** The channel the user is looking at right now, if any */
         viewingChannelId: Long?,
+        now: Long = System.currentTimeMillis(),
     ): Boolean {
         if (message.authorId == myUserId) return false
         if (message.channelId == viewingChannelId) return false
 
-        val channel = settings?.channels?.get(message.channelId)
-        val parent = message.parentChannelId?.let { settings?.channels?.get(it) }
-        if (settings?.muted == true || channel?.muted == true || parent?.muted == true) return false
+        val path = listOf(message.channelId) + message.parentChannelIds
+        if (isMuted(settings, path, now)) return false
 
         // DMs always notify unless muted
         if (message.guildId == null) return true
 
-        val level = channel?.level ?: parent?.level ?: settings?.level ?: guildDefault
+        val level = path.firstNotNullOfOrNull { settings?.channels?.get(it)?.level } ?: settings?.level ?: guildDefault
         return when (level) {
             GuildNotificationSettings.Level.All -> true
             GuildNotificationSettings.Level.Nothing -> false
-            GuildNotificationSettings.Level.Mentions -> {
-                myUserId in message.mentionedUserIds ||
-                    (message.mentionsEveryone && settings?.suppressEveryone != true) ||
-                    (settings?.suppressRoles != true && message.mentionedRoleIds.any { it in myRoleIds })
-            }
+            GuildNotificationSettings.Level.Mentions -> mentionsMe(message, myUserId, myRoleIds, settings)
         }
     }
+
+    /**
+     * Whether the guild is muted, or any of [channelPath] (a channel, then the channels and
+     * category it's in). DMs are channels in the settings with guild id 0.
+     */
+    fun isMuted(settings: GuildNotificationSettings?, channelPath: List<Long>, now: Long): Boolean =
+        settings != null && (settings.isMuted(now) || isChannelMuted(settings, channelPath, now))
+
+    /** Like [isMuted], without the guild's own mute */
+    fun isChannelMuted(settings: GuildNotificationSettings?, channelPath: List<Long>, now: Long): Boolean =
+        settings != null && channelPath.any { settings.channels[it]?.isMuted(now) == true }
+
+    /**
+     * Whether a message mentions the user: directly, through one of their roles or @everyone,
+     * unless the guild's settings suppress those. Every DM message counts as one.
+     */
+    fun mentionsMe(
+        message: IncomingMessage,
+        myUserId: Long,
+        myRoleIds: Collection<Long>,
+        settings: GuildNotificationSettings?,
+    ): Boolean =
+        message.guildId == null ||
+            myUserId in message.mentionedUserIds ||
+            (message.mentionsEveryone && settings?.suppressEveryone != true) ||
+            (settings?.suppressRoles != true && message.mentionedRoleIds.any { it in myRoleIds })
 
     /** Discord's message_notifications number: 0 all, 1 mentions, 2 nothing, 3 inherit */
     fun levelOf(value: Int?): GuildNotificationSettings.Level? = when (value) {

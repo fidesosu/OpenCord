@@ -198,6 +198,7 @@ class ChatViewModel(
                 message.author.id == currentUserId -> false
                 message.mentionEveryone -> true
                 message.mentions.any { it.id == currentUserId } -> true
+                message.mentionRoles.any { it in myRoleIds } -> true
                 else -> false
             }
         }
@@ -218,6 +219,9 @@ class ChatViewModel(
         get() = openChannel.value.channelId
     var currentUserId by mutableStateOf<Long?>(null)
         private set
+
+    /** The user's roles in the open guild, for highlighting role mentions */
+    private var myRoleIds by mutableStateOf<Set<Long>>(emptySet())
 
     // Reverse sorted (decreasing) message list
     val sortedMessages = mutableStateListOf<MessageItem>()
@@ -517,7 +521,10 @@ class ChatViewModel(
         typingStore.observeTyping(channelId).collectIn(viewModelScope) { typingUsers = it }
 
         // Also re-checked when roles or overwrites change
-        permissionStore.version.collectIn(viewModelScope) { updatePermissions() }
+        permissionStore.version.collectIn(viewModelScope) {
+            updatePermissions()
+            myRoleIds = guildId.takeIf { it > 0 }?.let { permissionStore.myRoles(it) }.orEmpty()
+        }
 
         reactionStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
             event.fold(

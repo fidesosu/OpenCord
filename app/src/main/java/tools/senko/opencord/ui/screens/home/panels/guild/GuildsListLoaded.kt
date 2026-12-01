@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.guild
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -71,14 +73,17 @@ fun GuildsListLoaded(
                         onClick = { onGuildSelect(guild.id) },
                         onLongClick = { onGuildLongClick(item) },
                     ) {
-                        if (guild.iconUrl != null) {
-                            GuildsListItemImage(
-                                url = guild.iconUrl,
-                            )
-                        } else {
-                            GuildsListTextItem(
-                                iconText = guild.iconText,
-                            )
+                        // Muted servers fade back, like in the official client
+                        Box(Modifier.alpha(if (item.muted && !item.selected) 0.4f else 1f)) {
+                            if (guild.iconUrl != null) {
+                                GuildsListItemImage(
+                                    url = guild.iconUrl,
+                                )
+                            } else {
+                                GuildsListTextItem(
+                                    iconText = guild.iconText,
+                                )
+                            }
                         }
                     }
                 }
