@@ -344,4 +344,6 @@
     <string name="current_user_account_fallback">Account</string>
     <string name="current_user_current_account">Current account</string>
     <string name="action_save">Save</string>
+    <string name="autocomplete_everyone">Notify everyone who can see this channel</string>
+    <string name="autocomplete_here">Notify everyone online who can see this channel</string>
 </resources>

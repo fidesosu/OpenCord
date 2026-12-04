@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import tools.senko.opencord.R
 import androidx.compose.ui.unit.dp
 import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
@@ -78,6 +80,22 @@ fun SuggestionList(
                             Text(
                                 text = suggestion.channel.name,
                                 style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        is Suggestion.MassMention -> {
+                            Text(
+                                text = suggestion.display,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (suggestion.name == "here") R.string.autocomplete_here else R.string.autocomplete_everyone,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

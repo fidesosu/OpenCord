@@ -46,6 +46,11 @@ Later: server folders, invite dialog redesign, a WebRTC + DAVE spike for voice.
 
 ## 1. Additions
 
+### Permissions
+| Pri | Item | How it works |
+|---|---|---|
+| P1 | ✅ **Remaining permission checks** | **Status:** Attach Files hides the attach button and ignores pasted images; Add Reactions hides the quick reactions and the picker in the message menu (existing reactions can still be tapped, as in Discord); Use External Emojis greys out other servers' emoji in the picker and quick reactions (`EmojiRules`, shared with the Nitro rule); Mention @everyone adds @everyone/@here to autocomplete. The calculation moved to `PermissionMath` and is unit tested. Only the allowed side was tried on the emulator (the alt can't change permissions in testing_server). Left: timeouts (`communication_disabled_until`), greying locked emoji in `:` autocomplete. |
+
 ### Messaging
 | Pri | Item | How it works |
 |---|---|---|
@@ -192,7 +197,7 @@ Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityBu
 | Pri | Item | Details |
 |---|---|---|
 | P0 | ✅ **Client version upkeep** | **Status:** `scripts/discord-version.sh` reads the official app's version from a connected device (`dumpsys package com.discord`) and bumps `discordVersionName/Code`; `--check` only reports (exit 1 when behind), documented in the README. Reading Google Play instead was left out as too brittle. Left: run it in CI or a reminder (needs a device, so probably a monthly manual step). |
-| P1 | ◐ **Tests** | **Status:** unit tests for the markdown parser, autocomplete, links, notification rules, unread rules, emoji frecency and message extras. Left: PermissionStore, gateway fixtures. There are no tests at the moment. Add unit tests for the markdown parser (`ast/`), `UnreadRules`, the permission calculation (`PermissionStore`), the gateway event decoding (fixtures of real payloads), and DAO migrations. |
+| P1 | ◐ **Tests** | **Status:** unit tests for the markdown parser, autocomplete, links, notification rules, unread rules, emoji frecency, message extras, the permission calculation (`PermissionMath`) and emoji usability (`EmojiRules`). Left: gateway fixtures. There are no tests at the moment. Add unit tests for the markdown parser (`ast/`), `UnreadRules`, the permission calculation (`PermissionStore`), the gateway event decoding (fixtures of real payloads), and DAO migrations. |
 | P1 | **Room migrations** | Make sure `CacheDatabase`/`AccountDatabase` have explicit migrations (or destructive for the cache only), so updates never crash on start. |
 | P1 | **CI** | A GitHub Actions workflow that builds the release, runs lint and unit tests on each push, and attaches a signed APK to tags. |
 | P2 | Crash/ANR reporting beyond the local crash log (opt-in, self-hosted or just "share log" → GitHub issue template) | |

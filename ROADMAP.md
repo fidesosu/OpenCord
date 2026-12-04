@@ -41,7 +41,7 @@ Until then versions are 0.x.
 
 ### Guilds and channels
 - [x] Permissions: hidden channels and categories, message actions, read-only channels
-- [ ] Permissions: remaining checks (reactions, attachments, mentions)
+- [x] Permissions: remaining checks (reactions, attachments, external emoji, @everyone)
 - [x] Threads and forum channels
 - [ ] Server folders, server and channel settings basics
 - [x] Friends list, friend requests, user profiles

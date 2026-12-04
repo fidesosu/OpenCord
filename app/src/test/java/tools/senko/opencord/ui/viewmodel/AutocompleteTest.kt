@@ -72,4 +72,12 @@ class AutocompleteTest {
             Autocomplete.expand(":blobwave: :blobwave~1:", picked.values),
         )
     }
+
+    @Test
+    fun `mass mentions match what's typed after the @ and are sent as typed`() {
+        assertEquals(listOf("@everyone", "@here"), Autocomplete.massMentions("").map { it.display })
+        assertEquals(listOf("@everyone"), Autocomplete.massMentions("Ev").map { it.display })
+        assertEquals(emptyList<Suggestion>(), Autocomplete.massMentions("fides"))
+        assertEquals("@here", Autocomplete.massMentions("he").single().raw)
+    }
 }

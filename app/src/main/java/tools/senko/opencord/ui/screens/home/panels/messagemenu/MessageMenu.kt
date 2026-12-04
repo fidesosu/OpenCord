@@ -32,6 +32,7 @@ fun MessageMenu(
                 viewModel.onReact(emoji)
             },
             onDismiss = { showEmojiPicker = false },
+            externalEmoji = viewModel.canUseExternalEmoji,
         )
     }
 

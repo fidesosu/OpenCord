@@ -28,6 +28,13 @@ sealed interface Suggestion {
         override val raw get() = "<#${channel.id}>"
     }
 
+    /** @everyone or @here: sent as typed */
+    data class MassMention(val name: String) : Suggestion {
+        override val key get() = "m$name"
+        override val display get() = "@$name"
+        override val raw get() = "@$name"
+    }
+
     /** [alias] tells apart two picked emoji with the same name, like Discord's :name~1: */
     data class Emoji(val emoji: DomainGuildEmoji, val alias: String? = null) : Suggestion {
         override val key get() = "e${emoji.id}"
@@ -40,6 +47,12 @@ sealed interface Suggestion {
 data class AutocompleteQuery(val trigger: Char, val text: String, val start: Int)
 
 object Autocomplete {
+    private val MASS_MENTIONS = listOf("everyone", "here")
+
+    /** @everyone and @here, when what's typed after the @ could be one of them */
+    fun massMentions(text: String): List<Suggestion> =
+        MASS_MENTIONS.filter { it.startsWith(text, ignoreCase = true) }.map { Suggestion.MassMention(it) }
+
     private val TOKEN = Regex("""(?:^|\s)([@#:])([^\s@#:<>]{0,32})$""")
 
     fun queryAt(text: String): AutocompleteQuery? {

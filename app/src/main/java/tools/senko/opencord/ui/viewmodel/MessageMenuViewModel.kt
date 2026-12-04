@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import tools.senko.opencord.domain.emoji.DomainEmoji
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
+import tools.senko.opencord.domain.emoji.EmojiRules
 import tools.senko.opencord.domain.message.DomainMessage
 import tools.senko.opencord.domain.message.url
 import tools.senko.opencord.manager.ClipboardManager
@@ -80,6 +81,14 @@ class MessageMenuViewModel(
     var canCreateThread by mutableStateOf(false)
         private set
 
+    /** Add Reactions: without it the quick reactions and the picker are hidden (existing ones can still be tapped in the chat) */
+    var canReact by mutableStateOf(true)
+        private set
+
+    /** Use External Emojis: other servers' emoji in this channel */
+    var canUseExternalEmoji by mutableStateOf(true)
+        private set
+
     /** Set when the user picked "Create thread"; the chat asks for a name, then creates it */
     var threadRequested by mutableStateOf(false)
         private set
@@ -115,9 +124,9 @@ class MessageMenuViewModel(
         val all = emojiStore.emojis.value
         val nitro = currentUserStore.hasNitro
         return frecency.frequent.value.filter { emoji ->
-            emoji !is DomainGuildEmoji ||
-                (nitro && all.values.any { list -> list.any { it.id == emoji.id } }) ||
-                (!emoji.animated && all[guildId].orEmpty().any { it.id == emoji.id })
+            if (emoji !is DomainGuildEmoji) return@filter true
+            val from = all.entries.firstOrNull { (_, list) -> list.any { it.id == emoji.id } }?.key
+            EmojiRules.canUse(emoji, from, guildId, nitro, canUseExternalEmoji)
         }.take(QUICK_REACTIONS)
     }
 
@@ -206,10 +215,11 @@ class MessageMenuViewModel(
                 return@launch
             }
 
-            frequentReactions.addAll(quickReactions(message.guildId))
-
             val own = currentUser.id == message.author.id
             val isDm = message.guildId == null && permissions.guildOf(message.channelId) == null
+            canReact = isDm || permissions.can(message.channelId, DomainPermission.ADD_REACTIONS)
+            canUseExternalEmoji = isDm || permissions.can(message.channelId, DomainPermission.USE_EXTERNAL_EMOJIS)
+            frequentReactions.addAll(quickReactions(message.guildId))
             val canManage = !isDm && permissions.can(message.channelId, DomainPermission.MANAGE_MESSAGES)
             val canPin = isDm || canManage ||
                 (permissions.channelPermissions(message.channelId) ?: 0L) and PIN_MESSAGES != 0L

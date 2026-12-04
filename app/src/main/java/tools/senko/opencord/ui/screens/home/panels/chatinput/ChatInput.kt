@@ -109,6 +109,7 @@ fun ChatInput(
                 focusRequester.requestFocus()
             },
             onDismiss = { showEmojiPicker = false },
+            externalEmoji = viewModel.canUseExternalEmoji,
         )
     }
 
@@ -143,7 +144,7 @@ fun ChatInput(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AnimatedVisibility(visible = mode !is ComposerMode.Edit) {
+            AnimatedVisibility(visible = mode !is ComposerMode.Edit && viewModel.canAttachFiles) {
                 AttachButton(onPicked = viewModel::addAttachments)
             }
 
@@ -180,7 +181,9 @@ fun ChatInput(
                     .focusRequester(focusRequester)
                     // Images pasted from the clipboard or sent by the keyboard become attachments
                     .contentReceiver { content ->
-                        if (mode is ComposerMode.Edit || !content.hasMediaType(MediaType.Image)) return@contentReceiver content
+                        if (mode is ComposerMode.Edit || !viewModel.canAttachFiles || !content.hasMediaType(MediaType.Image)) {
+                            return@contentReceiver content
+                        }
                         val uris = mutableListOf<Uri>()
                         val rest = content.consume { item -> item.uri?.also { uris += it } != null }
                         if (uris.isNotEmpty()) viewModel.addReceivedContent(uris)

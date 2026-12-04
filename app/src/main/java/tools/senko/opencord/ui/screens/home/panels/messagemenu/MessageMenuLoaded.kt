@@ -45,12 +45,16 @@ fun MessageMenuLoaded(
                 .padding(horizontal = 4.dp, vertical = 8.dp),
         )
 
-        QuickReactions(
-            emojis = viewModel.frequentReactions,
-            onReact = viewModel::onReact,
-            onAddReaction = onAddReaction,
-            modifier = Modifier.padding(vertical = 12.dp),
-        )
+        if (viewModel.canReact) {
+            QuickReactions(
+                emojis = viewModel.frequentReactions,
+                onReact = viewModel::onReact,
+                onAddReaction = onAddReaction,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
 
         // One grouped surface, like a settings list, rather than a card per action
         Surface(

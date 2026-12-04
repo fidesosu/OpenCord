@@ -146,38 +146,15 @@ class PermissionStoreImpl(
         }
     }
 
-    private fun computePermissions(guildId: Long, guild: GuildData, channel: ChannelData): Long {
-        val userId = myUserId
-        if (userId != null && guild.ownerId == userId) return ALL
-
-        var base = guild.rolePermissions[guildId] ?: 0L
-        for (roleId in guild.myRoles) {
-            base = base or (guild.rolePermissions[roleId] ?: 0L)
-        }
-        if (base and ADMINISTRATOR != 0L) return ALL
-
-        var permissions = base
-        channel.overwrites.firstOrNull { it.type == 0 && it.id.value == guildId }?.let {
-            permissions = (permissions and it.deny.value.inv()) or it.allow.value
-        }
-
-        var roleAllow = 0L
-        var roleDeny = 0L
-        for (overwrite in channel.overwrites) {
-            if (overwrite.type == 0 && overwrite.id.value in guild.myRoles) {
-                roleAllow = roleAllow or overwrite.allow.value
-                roleDeny = roleDeny or overwrite.deny.value
-            }
-        }
-        permissions = (permissions and roleDeny.inv()) or roleAllow
-
-        channel.overwrites.firstOrNull { it.type == 1 && it.id.value == userId }?.let {
-            permissions = (permissions and it.deny.value.inv()) or it.allow.value
-        }
-
-        // Without VIEW_CHANNEL nothing else in the channel applies
-        return if (permissions and VIEW_CHANNEL == 0L) 0L else permissions
-    }
+    private fun computePermissions(guildId: Long, guild: GuildData, channel: ChannelData): Long =
+        PermissionMath.compute(
+            guildId = guildId,
+            userId = myUserId,
+            ownerId = guild.ownerId,
+            rolePermissions = guild.rolePermissions,
+            myRoles = guild.myRoles,
+            overwrites = channel.overwrites,
+        )
 
     private fun putGuild(guild: ApiGuild, me: ApiMemberRoles?) {
         val guildId = guild.id.value
@@ -302,8 +279,57 @@ class PermissionStoreImpl(
 
     private companion object {
         const val DISCORD_EPOCH_MS = 1420070400000L
-        const val ALL = -1L // every bit set
-        val ADMINISTRATOR = DomainPermission.ADMINISTRATOR.flags
         val VIEW_CHANNEL = DomainPermission.VIEW_CHANNEL.flags
+    }
+}
+
+/** Discord's permission calculation for one member in one channel, without any store state */
+object PermissionMath {
+    const val ALL = -1L // every bit set
+    private val ADMINISTRATOR = DomainPermission.ADMINISTRATOR.flags
+    private val VIEW_CHANNEL = DomainPermission.VIEW_CHANNEL.flags
+
+    /**
+     * @param rolePermissions role id -> permission bits; the guild id is @everyone
+     * @param myRoles the member's roles, without @everyone
+     * @param overwrites the channel's (for a thread: its parent's)
+     */
+    fun compute(
+        guildId: Long,
+        userId: Long?,
+        ownerId: Long?,
+        rolePermissions: Map<Long, Long>,
+        myRoles: Set<Long>,
+        overwrites: List<ApiPermissionOverwrite>,
+    ): Long {
+        if (userId != null && ownerId == userId) return ALL
+
+        var base = rolePermissions[guildId] ?: 0L
+        for (roleId in myRoles) {
+            base = base or (rolePermissions[roleId] ?: 0L)
+        }
+        if (base and ADMINISTRATOR != 0L) return ALL
+
+        var permissions = base
+        overwrites.firstOrNull { it.type == 0 && it.id.value == guildId }?.let {
+            permissions = (permissions and it.deny.value.inv()) or it.allow.value
+        }
+
+        var roleAllow = 0L
+        var roleDeny = 0L
+        for (overwrite in overwrites) {
+            if (overwrite.type == 0 && overwrite.id.value in myRoles) {
+                roleAllow = roleAllow or overwrite.allow.value
+                roleDeny = roleDeny or overwrite.deny.value
+            }
+        }
+        permissions = (permissions and roleDeny.inv()) or roleAllow
+
+        overwrites.firstOrNull { it.type == 1 && it.id.value == userId }?.let {
+            permissions = (permissions and it.deny.value.inv()) or it.allow.value
+        }
+
+        // Without VIEW_CHANNEL nothing else in the channel applies
+        return if (permissions and VIEW_CHANNEL == 0L) 0L else permissions
     }
 }

@@ -52,6 +52,7 @@ import tools.senko.opencord.R
 import tools.senko.opencord.domain.emoji.DomainEmoji
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.domain.emoji.DomainUnicodeEmoji
+import tools.senko.opencord.domain.emoji.EmojiRules
 import tools.senko.opencord.domain.guild.DomainGuild
 import tools.senko.opencord.manager.EmojiFrecency
 import tools.senko.opencord.manager.Frecency
@@ -66,7 +67,8 @@ import tools.senko.opencord.ui.components.OCSize
  * (AndroidX's picker, with categories and skin tones).
  *
  * Custom emoji the user can't use in [guildId] (null in DMs) are greyed out: without Nitro
- * that's every other server's emoji and all animated ones.
+ * that's every other server's emoji and all animated ones; without [externalEmoji] (the
+ * channel's Use External Emojis) every other server's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +76,7 @@ fun EmojiPickerSheet(
     guildId: Long?,
     onPick: (DomainEmoji) -> Unit,
     onDismiss: () -> Unit,
+    externalEmoji: Boolean = true,
 ) {
     val emojiStore = koinInject<EmojiStore>()
     val frecency = koinInject<EmojiFrecency>()
@@ -97,10 +100,7 @@ fun EmojiPickerSheet(
     }
 
     fun usable(emoji: DomainEmoji): Boolean = when (emoji) {
-        is DomainGuildEmoji -> {
-            val from = guildOfEmoji[emoji.id]
-            from != null && (hasNitro || (from == guildId && !emoji.animated))
-        }
+        is DomainGuildEmoji -> EmojiRules.canUse(emoji, guildOfEmoji[emoji.id], guildId, hasNitro, externalEmoji)
         else -> true
     }
 

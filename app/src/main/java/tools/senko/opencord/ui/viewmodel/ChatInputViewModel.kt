@@ -39,6 +39,9 @@ import tools.senko.opencord.rest.body.MessageReferenceBody
 import tools.senko.opencord.rest.service.DiscordApiService
 import tools.senko.opencord.store.ComposerMode
 import tools.senko.opencord.store.ComposerStore
+import tools.senko.opencord.store.PermissionStore
+import tools.senko.opencord.store.can
+import tools.senko.opencord.domain.permissions.DomainPermission
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import tools.senko.opencord.util.collectIn
 import tools.senko.opencord.util.throttle
@@ -58,7 +61,27 @@ class ChatInputViewModel(
     private val relationshipStore: RelationshipStore,
     private val gateway: DiscordGateway,
     private val frecency: EmojiFrecency,
+    private val permissionStore: PermissionStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** Attach Files in the open channel: without it the attach button is hidden and pasted images ignored */
+    var canAttachFiles by mutableStateOf(true)
+        private set
+
+    /** Use External Emojis in the open channel, for the emoji picker */
+    var canUseExternalEmoji by mutableStateOf(true)
+        private set
+
+    /** Mention @everyone, @here and All Roles: only then are @everyone and @here suggested */
+    private var canMentionEveryone = false
+
+    private fun updatePermissions() {
+        val channelId = openChannel.value.channelId
+        canAttachFiles = permissionStore.can(channelId, DomainPermission.ATTACH_FILES)
+        canUseExternalEmoji = permissionStore.can(channelId, DomainPermission.USE_EXTERNAL_EMOJIS)
+        canMentionEveryone = openChannel.value.guildId > 0 &&
+            permissionStore.can(channelId, DomainPermission.MENTION_EVERYONE)
+    }
+
     /** What can be put in place of the @name, #channel or :emoji: being typed */
     var suggestions by mutableStateOf<List<Suggestion>>(emptyList())
         private set
@@ -123,7 +146,10 @@ class ChatInputViewModel(
         val guildId = open.guildId.takeIf { it > 0 }
         viewModelScope.launch {
             suggestions = when (newQuery.trigger) {
-                '@' -> userSuggestions(newQuery.text, guildId, open.channelId)
+                '@' -> {
+                    val mass = if (canMentionEveryone) Autocomplete.massMentions(newQuery.text) else emptyList()
+                    userSuggestions(newQuery.text, guildId, open.channelId).take(MAX_SUGGESTIONS - mass.size) + mass
+                }
                 '#' -> if (guildId == null) emptyList() else channelSuggestions(newQuery.text, guildId)
                 else -> emojiSuggestions(newQuery.text, guildId)
             }.take(MAX_SUGGESTIONS)
@@ -379,7 +405,11 @@ class ChatInputViewModel(
     }
 
     init {
-        openChannel.collectIn(viewModelScope) { switchDraft(it.channelId) }
+        openChannel.collectIn(viewModelScope) {
+            switchDraft(it.channelId)
+            updatePermissions()
+        }
+        permissionStore.version.collectIn(viewModelScope) { updatePermissions() }
 
         gateway.events.filterIsInstance<GuildMemberChunkEvent>().collectIn(viewModelScope) { event ->
             if (event.data.guildId.value != openChannel.value.guildId) return@collectIn
