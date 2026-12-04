@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import android.util.Log
+import tools.senko.opencord.BuildConfig
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
@@ -70,6 +72,10 @@ fun OCImage(
         placeholder = placeholder,
         // Keep the tonal block when loading fails, instead of a hole in the layout
         error = placeholder,
+        // Failures only show as that block, so say what failed (debug builds)
+        onError = if (BuildConfig.DEBUG) {
+            { Log.w("OCImage", "Couldn't load $url", it.result.throwable) }
+        } else null,
         modifier = modifier,
         alignment = alignment,
         contentScale = contentScale,

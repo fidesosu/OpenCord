@@ -30,4 +30,12 @@ class DiscordLinksTest {
         assertNull(DiscordLinks.parse("https://discord.com/channels/abc/2"))
         assertNull(DiscordLinks.parse("not a link"))
     }
+
+    @Test
+    fun `invite codes are found in message text, once each`() {
+        val text = "join https://discord.gg/abc123, or (https://discord.com/invite/xyz-9)! " +
+            "again https://discord.gg/abc123 and https://discord.com/channels/1/2 and https://example.com/invite/no"
+        assertEquals(listOf("abc123", "xyz-9"), DiscordLinks.inviteCodes(text))
+        assertEquals(emptyList<String>(), DiscordLinks.inviteCodes("discord.gg/abc without a scheme"))
+    }
 }

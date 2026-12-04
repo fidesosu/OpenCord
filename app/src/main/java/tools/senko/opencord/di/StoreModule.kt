@@ -34,6 +34,7 @@ val storeModule = module {
     singleOf(::UnreadStoreImpl) { createdAtStart() } bind UnreadStore::class
     singleOf(::ReactionStoreImpl) { createdAtStart() } bind ReactionStore::class
     singleOf(::ComposerStoreImpl) bind ComposerStore::class
+    singleOf(::InviteStoreImpl) bind InviteStore::class
     singleOf(::RoleStoreImpl) { createdAtStart() } bind RoleStore::class
     singleOf(::MemberListStoreImpl) { createdAtStart() } bind MemberListStore::class
     singleOf(::PrivateChannelStoreImpl) { createdAtStart() } bind PrivateChannelStore::class

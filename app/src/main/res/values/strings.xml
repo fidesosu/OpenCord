@@ -132,10 +132,22 @@
     <string name="connection_connecting">Connecting…</string>
     <string name="reactions_title">Reactions</string>
     <string name="reactions_load_error">Couldn\'t load who reacted.</string>
-    <string name="invite_title">Join a server</string>
     <string name="invite_invalid">This invite is invalid or has expired.</string>
-    <string name="invite_counts">%1$d online • %2$d members</string>
     <string name="invite_join">Join</string>
+    <string name="invite_open">Open server</string>
+    <string name="invite_verified">Verified</string>
+    <string name="invite_partnered">Discord Partner</string>
+    <string name="invite_group_dm">Group DM</string>
+    <string name="invite_to_channel">Leads to #%1$s</string>
+    <string name="invite_invited_by">%1$s invited you</string>
+    <plurals name="invite_online">
+        <item quantity="one">%1$s online</item>
+        <item quantity="other">%1$s online</item>
+    </plurals>
+    <plurals name="invite_members">
+        <item quantity="one">%1$s member</item>
+        <item quantity="other">%1$s members</item>
+    </plurals>
     <string name="invite_joined">Joined!</string>
     <string name="invite_join_failed">Couldn\'t join. Try again later.</string>
     <string name="notification_reply">Reply</string>

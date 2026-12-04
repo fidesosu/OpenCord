@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.chat
 
+import tools.senko.opencord.ui.components.InviteCard
+import tools.senko.opencord.util.DiscordLinks
 import tools.senko.opencord.domain.emoji.DomainEmoji
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -260,7 +262,11 @@ fun ChatLoaded(
                                         (SHOW_MEDIA_LINKS || !message.isOnlyMediaLink)
                                     val forward = message.forward
                                     val poll = message.poll
-                                    if (!showText && forward == null && message.stickers.isEmpty() && poll == null) null
+                                    // Invite links get a card each, like Discord's (a few at most)
+                                    val invites = remember(message.content) {
+                                        DiscordLinks.inviteCodes(message.content).take(MAX_INVITE_CARDS)
+                                    }
+                                    if (!showText && forward == null && message.stickers.isEmpty() && poll == null && invites.isEmpty()) null
                                     else { ->
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (showText) MessageContent(text = message.contentRendered)
@@ -269,6 +275,7 @@ fun ChatLoaded(
                                             if (poll != null) {
                                                 MessagePoll(poll, onVote = { viewModel.votePoll(message.id, it) })
                                             }
+                                            for (code in invites) key(code) { InviteCard(code) }
                                         }
                                     }
                                 },
@@ -549,3 +556,6 @@ private fun DomainMessageRegular.viewerMedia(): List<ViewerMedia> {
         .map { ViewerMedia(it.url, isVideo = false, it.width ?: 0, it.height ?: 0, filename = null, previewUrl = it.sizedUrl) }
     return fromAttachments + fromEmbeds
 }
+
+/** Invite cards shown for one message, however many invite links it has */
+private const val MAX_INVITE_CARDS = 3

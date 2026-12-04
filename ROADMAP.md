@@ -33,7 +33,7 @@ Until then versions are 0.x.
 - [x] Jump to replied message, jump to present; older messages load on scroll
 - [x] Day separators and a "new messages" divider
 - [ ] Invite, sticker and forwarded-message rendering; polls; components (buttons)
-      (done: stickers, forwards, polls with voting, invite links open a join dialog; left: invite cards, components)
+      (done: stickers, forwards, polls with voting, invite cards and the join dialog; left: components)
 - [x] Message search
 - [x] Emoji picker for reactions (unicode and custom)
 - [x] Emoji picker in the input; custom emoji; mention autocomplete (@user, #channel, :emoji:)

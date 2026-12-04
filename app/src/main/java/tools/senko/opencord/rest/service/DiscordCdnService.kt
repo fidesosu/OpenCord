@@ -32,6 +32,11 @@ class DiscordCdnServiceImpl : DiscordCdnService {
             return "$BASE/banners/$guildId/$iconHash.webp?size=1024"
         }
 
+        /** The invite background of a server */
+        fun getGuildSplashUrl(guildId: Long, splashHash: String): String {
+            return "$BASE/splashes/$guildId/$splashHash.webp?size=480"
+        }
+
         /** Longest side asked of the media proxy for pictures in chat; the viewer loads the original */
         const val MAX_PREVIEW_SIDE = 1280
 
