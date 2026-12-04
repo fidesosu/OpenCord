@@ -107,6 +107,14 @@ interface DiscordApiService {
     /** Joins the guild (or group DM) an invite is for */
     suspend fun joinInvite(code: String)
 
+    /** A new invite to [channelId]; [maxAgeSeconds] 0 never expires */
+    suspend fun createInvite(channelId: Long, maxAgeSeconds: Int): tools.senko.opencord.rest.models.ApiInvite
+
+    suspend fun leaveGuild(guildId: Long)
+
+    /** Closes a DM (it comes back with the next message), or leaves a group DM */
+    suspend fun closeDm(channelId: Long)
+
     /** The users who reacted with [emoji] (the first 100) */
     suspend fun getReactionUsers(channelId: Long, messageId: Long, emoji: DomainEmoji): List<tools.senko.opencord.rest.models.user.ApiUser>
 
@@ -334,6 +342,40 @@ class DiscordApiServiceImpl(
             client.post("$BASE/invites/$code") {
                 setBody(kotlinx.serialization.json.JsonObject(emptyMap()))
             }.expectSuccess()
+        }
+    }
+
+    override suspend fun createInvite(channelId: Long, maxAgeSeconds: Int): tools.senko.opencord.rest.models.ApiInvite {
+        return withContext(Dispatchers.IO) {
+            val response = client.post("${getChannelUrl(channelId)}/invites") {
+                setBody(
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("max_age", kotlinx.serialization.json.JsonPrimitive(maxAgeSeconds))
+                        put("max_uses", kotlinx.serialization.json.JsonPrimitive(0))
+                        put("temporary", kotlinx.serialization.json.JsonPrimitive(false))
+                    },
+                )
+            }
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
+    override suspend fun leaveGuild(guildId: Long) {
+        withContext(Dispatchers.IO) {
+            client.delete("$BASE/users/@me/guilds/$guildId") {
+                setBody(
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("lurking", kotlinx.serialization.json.JsonPrimitive(false))
+                    },
+                )
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun closeDm(channelId: Long) {
+        withContext(Dispatchers.IO) {
+            client.delete(getChannelUrl(channelId)).expectSuccess()
         }
     }
 

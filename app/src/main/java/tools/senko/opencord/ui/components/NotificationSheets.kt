@@ -67,6 +67,8 @@ class NotificationMenu internal constructor(
         val isChannel = channelId != null
         val muteLabel = stringResource(
             when {
+                guildId == null && muted -> R.string.dm_action_unmute
+                guildId == null -> R.string.dm_action_mute
                 isChannel && muted -> R.string.channel_action_unmute
                 isChannel -> R.string.channel_action_mute
                 muted -> R.string.guild_action_unmute

@@ -22,6 +22,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tools.senko.opencord.domain.channel.DomainPrivateChannel
 import tools.senko.opencord.ui.components.OCImage
+import tools.senko.opencord.ui.components.ActionSheet
+import tools.senko.opencord.ui.components.SheetAction
+import tools.senko.opencord.ui.components.rememberNotificationMenu
+import tools.senko.opencord.manager.ClipboardManager
+import tools.senko.opencord.manager.ToastManager
+import org.koin.compose.koinInject
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.DirectMessagesViewModel
 
@@ -31,6 +42,35 @@ fun DirectMessagesList(
     viewModel: DirectMessagesViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val clipboard: ClipboardManager = koinInject()
+    val toasts: ToastManager = koinInject()
+    var menuFor by remember { mutableStateOf<DomainPrivateChannel?>(null) }
+    val notificationMenu = rememberNotificationMenu()
+    notificationMenu.Sheets()
+    menuFor?.let { channel ->
+        ActionSheet(
+            title = channel.name,
+            onDismiss = { menuFor = null },
+            actions = listOf(
+                SheetAction(stringResource(R.string.channel_action_mark_read), R.drawable.ic_mark_unread) {
+                    viewModel.markRead(channel)
+                },
+            ) + notificationMenu.menuActions(null, channel.id, channel.name) + listOf(
+                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                    clipboard.setText(channel.id.toString())
+                    toasts.showToast(R.string.toast_copied_id)
+                },
+                SheetAction(
+                    label = stringResource(if (channel.isGroup) R.string.dm_action_leave_group else R.string.dm_action_close),
+                    icon = if (channel.isGroup) R.drawable.ic_leave else R.drawable.ic_cancel,
+                    destructive = channel.isGroup,
+                ) {
+                    viewModel.close(channel)
+                },
+            ),
+        )
+    }
+
     CompositionLocalProvider(LocalAbsoluteTonalElevation provides 1.dp) {
         Surface(
             modifier = modifier,
@@ -72,6 +112,7 @@ fun DirectMessagesList(
                             viewModel.selectChannel(channel.id)
                             onChannelSelect()
                         },
+                        onLongClick = { menuFor = channel },
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
@@ -88,13 +129,16 @@ private fun DirectMessageItem(
     mentionCount: Int,
     presence: DomainPresence?,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         tonalElevation = if (selected) 5.dp else 0.dp,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),

@@ -11,6 +11,11 @@ import tools.senko.opencord.store.GuildSettingsStore
 import tools.senko.opencord.notifications.GuildNotificationSettings
 import tools.senko.opencord.notifications.NotificationRules
 import tools.senko.opencord.store.PermissionStore
+import tools.senko.opencord.store.can
+import tools.senko.opencord.domain.permissions.DomainPermission
+import tools.senko.opencord.rest.service.DiscordApiService
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.R
 import tools.senko.opencord.store.LastMessageStore
 import tools.senko.opencord.store.UnreadStore
 import androidx.compose.runtime.*
@@ -32,7 +37,35 @@ class GuildsViewModel(
     private val lastMessageStore: LastMessageStore,
     private val permissionStore: PermissionStore,
     private val guildSettingsStore: GuildSettingsStore,
+    private val api: DiscordApiService,
+    private val toasts: ToastManager,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /**
+     * Where an invite to [guildId] leads: the open channel when it's in that server, otherwise
+     * its oldest text channel where the user may create invites. Null when there's none.
+     */
+    fun inviteChannel(guildId: Long): Long? {
+        val candidates = permissionStore.visibleChannels(guildId)
+            .filter { it.type == 0 || it.type == 5 }
+            .filter { permissionStore.can(it.id, DomainPermission.CREATE_INSTANT_INVITE) }
+        val open = openChannel.value
+        if (open.guildId == guildId && candidates.any { it.id == open.channelId }) return open.channelId
+        return candidates.minByOrNull { it.id }?.id
+    }
+
+    /** The server disappears from the list through GUILD_DELETE */
+    fun leaveGuild(guildId: Long) {
+        viewModelScope.launch {
+            try {
+                api.leaveGuild(guildId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toasts.showToast(R.string.guild_leave_failed)
+            }
+        }
+    }
+
     var state by mutableStateOf<State>(State.Loading, referentialEqualityPolicy())
         private set
 

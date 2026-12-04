@@ -18,15 +18,39 @@ import tools.senko.opencord.manager.PersistentDataManager
 import tools.senko.opencord.store.PrivateChannelStore
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import tools.senko.opencord.util.collectIn
+import tools.senko.opencord.rest.service.DiscordApiService
+import tools.senko.opencord.manager.ToastManager
+import tools.senko.opencord.R
+import kotlinx.coroutines.launch
 
 @Stable
 class DirectMessagesViewModel(
     privateChannelStore: PrivateChannelStore,
     persistentDataManager: PersistentDataManager,
-    unreadStore: UnreadStore,
+    private val unreadStore: UnreadStore,
     presenceStore: PresenceStore,
     guildSettingsStore: GuildSettingsStore,
+    private val api: DiscordApiService,
+    private val toasts: ToastManager,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    fun markRead(channel: DomainPrivateChannel) {
+        val newest = channel.lastMessageId ?: return
+        viewModelScope.launch { unreadStore.ack(channel.id, newest) }
+    }
+
+    /** Closes a DM or leaves a group; it leaves the list through CHANNEL_DELETE */
+    fun close(channel: DomainPrivateChannel) {
+        viewModelScope.launch {
+            try {
+                api.closeDm(channel.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toasts.showToast(R.string.dm_close_failed)
+            }
+        }
+    }
+
     /** The DMs' notification settings (key 0), for muted conversations */
     private var dmSettings by mutableStateOf<GuildNotificationSettings?>(null)
 

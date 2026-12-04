@@ -9,6 +9,11 @@ import tools.senko.opencord.manager.ClipboardManager
 import tools.senko.opencord.manager.ToastManager
 import tools.senko.opencord.ui.components.ActionSheet
 import tools.senko.opencord.ui.components.SheetAction
+import tools.senko.opencord.ui.components.InviteSheet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import tools.senko.opencord.ui.components.rememberNotificationMenu
 import tools.senko.opencord.R
 import androidx.compose.ui.res.stringResource
@@ -32,10 +37,35 @@ fun GuildsList(
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
     var menuFor by remember { mutableStateOf<GuildsViewModel.GuildItem.Guild?>(null) }
+    var inviteTo by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var leaving by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val notificationMenu = rememberNotificationMenu()
     notificationMenu.Sheets()
+    inviteTo?.let { (channelId, name) ->
+        InviteSheet(channelId = channelId, title = name, onDismiss = { inviteTo = null })
+    }
+    leaving?.let { (guildId, name) ->
+        AlertDialog(
+            onDismissRequest = { leaving = null },
+            title = { Text(stringResource(R.string.guild_leave_title, name)) },
+            text = { Text(stringResource(R.string.guild_leave_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        leaving = null
+                        viewModel.leaveGuild(guildId)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.guild_action_leave)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { leaving = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
     menuFor?.let { item ->
         val guild = item.data
+        val inviteChannel = remember(guild.id) { viewModel.inviteChannel(guild.id) }
         ActionSheet(
             title = guild.name,
             onDismiss = { menuFor = null },
@@ -43,10 +73,23 @@ fun GuildsList(
                 SheetAction(stringResource(R.string.guild_action_mark_read), R.drawable.ic_mark_unread) {
                     viewModel.markGuildRead(guild.id)
                 },
+            ) + listOfNotNull(
+                inviteChannel?.let {
+                    SheetAction(stringResource(R.string.action_invite_people), R.drawable.ic_person_add) {
+                        inviteTo = it to guild.name
+                    }
+                },
             ) + notificationMenu.menuActions(guild.id, null, guild.name) + listOf(
+                SheetAction(stringResource(R.string.channel_action_copy_link), R.drawable.ic_link) {
+                    clipboard.setLink("https://discord.com/channels/${guild.id}")
+                    toasts.showToast(R.string.toast_copied_link)
+                },
                 SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
                     clipboard.setText(guild.id.toString())
                     toasts.showToast(R.string.toast_copied_id)
+                },
+                SheetAction(stringResource(R.string.guild_action_leave), R.drawable.ic_leave, destructive = true) {
+                    leaving = guild.id to guild.name
                 },
             ),
         )

@@ -346,4 +346,22 @@
     <string name="action_save">Save</string>
     <string name="autocomplete_everyone">Notify everyone who can see this channel</string>
     <string name="autocomplete_here">Notify everyone online who can see this channel</string>
+    <string name="action_invite_people">Invite people</string>
+    <string name="invite_create_title">Invite friends to %1$s</string>
+    <string name="invite_create_failed">Couldn\'t create an invite</string>
+    <string name="invite_create_expires">Expires after</string>
+    <string name="invite_create_expires_7d">7 days</string>
+    <string name="invite_create_expires_1d">1 day</string>
+    <string name="invite_create_expires_never">Never</string>
+    <string name="invite_create_copy">Copy</string>
+    <string name="invite_create_share">Share</string>
+    <string name="guild_action_leave">Leave server</string>
+    <string name="guild_leave_title">Leave %1$s?</string>
+    <string name="guild_leave_text">You won\'t be able to rejoin unless you\'re invited again.</string>
+    <string name="guild_leave_failed">Couldn\'t leave the server</string>
+    <string name="dm_action_close">Close DM</string>
+    <string name="dm_action_mute">Mute conversation</string>
+    <string name="dm_action_unmute">Unmute conversation</string>
+    <string name="dm_action_leave_group">Leave group</string>
+    <string name="dm_close_failed">Couldn\'t close the conversation</string>
 </resources>

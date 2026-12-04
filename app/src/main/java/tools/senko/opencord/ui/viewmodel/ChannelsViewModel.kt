@@ -320,6 +320,8 @@ class ChannelsViewModel(
     /** Unknown permissions (before the gateway connects) count as visible */
     private fun canView(channelId: Long) = permissionStore.can(channelId, DomainPermission.VIEW_CHANNEL)
 
+    fun canInvite(channelId: Long) = permissionStore.can(channelId, DomainPermission.CREATE_INSTANT_INVITE)
+
     private suspend fun replaceChannels(allChannels: List<DomainChannel>) {
         val visible = allChannels.filter { canView(it.id) }
         val threads = visible.filterIsInstance<DomainThreadChannel>().filter { !it.archived }
