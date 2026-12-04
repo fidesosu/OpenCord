@@ -289,7 +289,7 @@ fun MentionsScreen(
 }
 
 @Composable
-private fun MentionsPageMessage(
+internal fun MentionsPageMessage(
     message: DomainMessage,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -477,7 +477,7 @@ private fun MentionsPageMessage(
 
 /** A centered note in the mentions list: empty, or failed with a way to retry */
 @Composable
-private fun MentionsMessage(
+internal fun MentionsMessage(
     title: String,
     modifier: Modifier = Modifier,
     text: String? = null,

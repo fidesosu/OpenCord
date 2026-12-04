@@ -31,6 +31,8 @@ object LastScreen {
             AppDestination.Settings -> "settings"
             AppDestination.Mentions -> "mentions"
             AppDestination.Friends -> "friends"
+            // An emptied search isn't worth reopening; the chat under it is
+            AppDestination.Search -> null
             is AppDestination.Pins -> "pins:${destination.data.channelId}"
             // Keep whatever was under it
             is AppDestination.MediaViewer -> return

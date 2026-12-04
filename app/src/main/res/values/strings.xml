@@ -298,4 +298,38 @@
     <string name="current_user_clear_status">Clear status</string>
 
     <string name="accounts_open">Open account switcher</string>
+
+    <string name="search_hint">Search %1$s</string>
+    <string name="search_hint_unknown">Search messages</string>
+    <string name="search_no_scope_title">Nothing to search</string>
+    <string name="search_no_scope_text">Open a channel or a DM first, then search from the panel next to it.</string>
+    <string name="search_start_title">Search messages</string>
+    <string name="search_start_text">Type something, or pick who sent it, where, what it has or when.</string>
+    <string name="search_empty_title">No results</string>
+    <string name="search_empty_text">Nothing matches this search.</string>
+    <string name="search_load_error">Couldn\'t search.</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="search_filter_from">From</string>
+    <string name="search_filter_mentions">Mentions</string>
+    <string name="search_filter_in">In</string>
+    <string name="search_filter_has">Has</string>
+    <string name="search_filter_before">Before</string>
+    <string name="search_filter_after">After</string>
+    <string name="search_filter_clear">Clear filters</string>
+    <string name="search_filter_value">%1$s: %2$s</string>
+    <string name="search_user_hint">Find a user</string>
+    <string name="search_user_none">No users found. Type part of a name.</string>
+    <string name="search_has_link">Link</string>
+    <string name="search_has_embed">Embed</string>
+    <string name="search_has_file">File</string>
+    <string name="search_has_image">Image</string>
+    <string name="search_has_video">Video</string>
+    <string name="search_has_sound">Sound</string>
+    <string name="search_has_sticker">Sticker</string>
+    <string name="search_has_poll">Poll</string>
+    <string name="search_date_clear">Clear</string>
+    <string name="search_date_ok">OK</string>
 </resources>

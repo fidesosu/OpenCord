@@ -25,6 +25,9 @@ sealed interface AppDestination : Parcelable {
     object Friends : AppDestination
 
     @Parcelize
+    object Search : AppDestination
+
+    @Parcelize
     data class Pins(val data: PinsScreenData) : AppDestination
 
     @Parcelize

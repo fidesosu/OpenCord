@@ -32,6 +32,8 @@ import tools.senko.opencord.rest.models.message.ApiMessage
 import tools.senko.opencord.rest.models.user.settings.ApiUserSettings
 import tools.senko.opencord.rest.models.user.settings.ApiUserSettingsPartial
 import tools.senko.opencord.util.queryParameters
+import tools.senko.opencord.domain.search.SearchQuery
+import tools.senko.opencord.rest.models.ApiMessageSearchResult
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -116,6 +118,9 @@ interface DiscordApiService {
 
     /** A channel's threads (or a forum's posts), newest activity first */
     suspend fun searchThreads(channelId: Long, archived: Boolean, offset: Int = 0): ApiThreadSearchResult
+
+    /** Searches a guild's messages ([guildId]) or a DM's ([channelId] when [guildId] is null) */
+    suspend fun searchMessages(guildId: Long?, channelId: Long, query: SearchQuery, offset: Int = 0): ApiMessageSearchResult
 
     /** Accepts a request or sends one ([type] null), or blocks (2) */
     suspend fun putRelationship(userId: Long, type: Int?)
@@ -380,6 +385,16 @@ class DiscordApiServiceImpl(
                 append("sort_order", "desc")
                 append("limit", "25")
                 append("offset", offset.toString())
+            }
+            getIndexed(url).body()
+        }
+    }
+
+    override suspend fun searchMessages(guildId: Long?, channelId: Long, query: SearchQuery, offset: Int): ApiMessageSearchResult {
+        return withContext(Dispatchers.IO) {
+            val base = if (guildId != null) "$BASE/guilds/$guildId" else getChannelUrl(channelId)
+            val url = "$base/messages/search" + queryParameters {
+                for ((name, value) in query.parameters(offset)) append(name, value)
             }
             getIndexed(url).body()
         }

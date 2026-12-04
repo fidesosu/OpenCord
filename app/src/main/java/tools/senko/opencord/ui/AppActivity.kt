@@ -48,6 +48,7 @@ import tools.senko.opencord.ui.navigation.toChat
 import tools.senko.opencord.ui.screens.Settings
 import tools.senko.opencord.ui.screens.home.HomeScreen
 import tools.senko.opencord.ui.screens.mentions.MentionsScreen
+import tools.senko.opencord.ui.screens.search.SearchScreen
 import tools.senko.opencord.ui.screens.friends.FriendsScreen
 import tools.senko.opencord.ui.screens.pins.PinsScreen
 import tools.senko.opencord.ui.theme.OpenCordTheme
@@ -174,7 +175,7 @@ class AppActivity : ComponentActivity() {
                             onSettingsClick = { nav.navigate(AppDestination.Settings) },
                             onMentionsClick = { nav.navigate(AppDestination.Mentions) },
                             onFriendsClick = { nav.navigate(AppDestination.Friends) },
-                            onSearchClick = { /* TODO */ },
+                            onSearchClick = { nav.navigate(AppDestination.Search) },
                         )
 
                         AppDestination.Settings -> Settings(
@@ -185,6 +186,14 @@ class AppActivity : ComponentActivity() {
                         )
 
                         AppDestination.Friends -> FriendsScreen(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding(),
+                            onBackClick = { nav.back(this@AppActivity) },
+                            onOpenChat = { nav.toChat() },
+                        )
+
+                        AppDestination.Search -> SearchScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .imePadding(),
