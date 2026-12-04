@@ -66,8 +66,6 @@ import androidx.compose.material3.TextButton
 import tools.senko.opencord.store.ComposerMode
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Send
@@ -88,7 +86,7 @@ fun ChatInput(
     viewModel: ChatInputViewModel = koinViewModel(),
 ) {
     val isEmpty by remember { derivedStateOf { viewModel.pendingContent.isEmpty() } }
-    val sendEnabled by remember { derivedStateOf { viewModel.canSend } }
+    val canSend by remember { derivedStateOf { viewModel.canSend } }
 
     // Replying or editing means typing next, so focus the input and bring up the keyboard
     val focusRequester = remember { FocusRequester() }
@@ -208,9 +206,8 @@ fun ChatInput(
                 },
             )
 
-            AnimatedSendButton(
-                visible = sendEnabled,
-                enabled = viewModel.sendEnabled,
+            SendButton(
+                enabled = canSend,
                 onClick = viewModel::sendMessage,
             )
         }
@@ -309,25 +306,19 @@ private fun InputInnerTextField(
 }
 
 @Composable
-private fun AnimatedSendButton(
-    visible: Boolean,
+private fun SendButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInHorizontally { it * 2 },
-        exit = slideOutHorizontally { it * 2 },
+    // Always there, so the input doesn't change width; dimmed while there's nothing to send
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
     ) {
-        FilledIconButton(
-            onClick = onClick,
-            enabled = enabled,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Send,
-                contentDescription = stringResource(R.string.composer_send),
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.Send,
+            contentDescription = stringResource(R.string.composer_send),
+        )
     }
 }
 

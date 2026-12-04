@@ -184,7 +184,7 @@ Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityBu
 | P2 | Role colors in more places (mentions, member list headers), gradient role colors, name fonts/display name styles, avatar decorations, nameplates, profile effects | |
 | P2 | Theme picker extras: Discord-like presets (Dark/Midnight/Light) through `OpenCordThemeSpec` (pure black already exists), and a chat font size slider | |
 | P2 | Landscape handling on phones, edge-to-edge/IME insets correctness on all screens | |
-| P2 | **Send button always visible** | `ChatInput.kt` slides the send button in and out (`AnimatedVisibility(visible = sendEnabled)`). Keep it shown at all times, and make it look inactive (dimmed, disabled) while there's nothing to send: no text, and no attachments outside edit mode (`ChatInputViewModel.canSend`). |
+| P2 | ✅ **Send button always visible** | **Status:** the send button stays next to the input and is dimmed (disabled) while there's nothing to send, instead of sliding in and out. |
 | P2 | Haptics on long-press/send | |
 | P3 | Custom fonts, per-server theming | |
 
