@@ -1,6 +1,6 @@
 package tools.senko.opencord.ui.components.attachment
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,12 +29,14 @@ fun AttachmentVideoPreview(
     proxyUrl: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Usually the message's long-press, which the click handler would otherwise swallow */
+    onLongClick: (() -> Unit)? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         OCImage(
             // Discord's media proxy returns a frame of the video as an image

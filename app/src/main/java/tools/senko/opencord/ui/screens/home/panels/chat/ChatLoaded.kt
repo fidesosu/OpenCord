@@ -296,6 +296,7 @@ fun ChatLoaded(
                                                 modifier = Modifier.heightIn(max = 400.dp),
                                                 viewerUrl = media.url,
                                                 onClick = { openMedia(message, media.url) },
+                                                onLongClick = { messageMenuTarget = message.id },
                                             )
                                         } else if (embed.isSpotifyEmbed) {
                                             SpotifyEmbed(
@@ -397,12 +398,14 @@ fun ChatLoaded(
                                                     height = attachment.height,
                                                     viewerUrl = attachment.url,
                                                     onClick = { openMedia(message, attachment.url) },
+                                                    onLongClick = { messageMenuTarget = message.id },
                                                 )
                                             }
                                             is DomainVideoAttachment -> {
                                                 AttachmentVideoPreview(
                                                     proxyUrl = attachment.proxyUrl,
                                                     onClick = { openMedia(message, attachment.url) },
+                                                    onLongClick = { messageMenuTarget = message.id },
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .heightIn(max = 400.dp)

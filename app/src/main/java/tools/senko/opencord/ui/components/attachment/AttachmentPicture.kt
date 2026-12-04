@@ -1,6 +1,6 @@
 package tools.senko.opencord.ui.components.attachment
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +28,8 @@ fun AttachmentPicture(
     /** The original URL, when tapping opens the media viewer: the picture then flies into it */
     viewerUrl: String? = null,
     onClick: (() -> Unit)? = null,
+    /** Usually the message's long-press, which a click handler here would otherwise swallow */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val safeWidth = width.coerceAtLeast(1)
     val safeHeight = height.coerceAtLeast(1)
@@ -48,6 +50,12 @@ fun AttachmentPicture(
             .widthIn(max = maxWidth)
             .aspectRatio(safeWidth.toFloat() / safeHeight, matchHeightConstraintsFirst = true)
             .clip(MaterialTheme.shapes.small)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
