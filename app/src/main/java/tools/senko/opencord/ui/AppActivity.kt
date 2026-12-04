@@ -44,6 +44,7 @@ import tools.senko.opencord.db.database.CacheDatabase
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.ui.navigation.AppDestination
 import tools.senko.opencord.ui.navigation.back
+import tools.senko.opencord.ui.navigation.toChat
 import tools.senko.opencord.ui.screens.Settings
 import tools.senko.opencord.ui.screens.home.HomeScreen
 import tools.senko.opencord.ui.screens.mentions.MentionsScreen
@@ -114,7 +115,7 @@ class AppActivity : ComponentActivity() {
                             val link = DiscordLinks.parse(uri)
                             if (link != null) {
                                 navigator.openLink(link)
-                                if (link is DiscordLink.Channel) nav.replaceAll(AppDestination.Main)
+                                if (link is DiscordLink.Channel) nav.toChat()
                             } else {
                                 systemUriHandler.openUri(uri)
                             }
@@ -188,7 +189,7 @@ class AppActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .imePadding(),
                             onBackClick = { nav.back(this@AppActivity) },
-                            onOpenChat = { nav.replaceAll(AppDestination.Main) },
+                            onOpenChat = { nav.toChat() },
                         )
 
                         AppDestination.Mentions -> MentionsScreen(
@@ -196,7 +197,7 @@ class AppActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .imePadding(),
                             onBackClick = { nav.back(this@AppActivity) },
-                            onOpenChat = { nav.replaceAll(AppDestination.Main) },
+                            onOpenChat = { nav.toChat() },
                         )
 
                         is AppDestination.Pins -> PinsScreen(
