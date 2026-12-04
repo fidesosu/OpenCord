@@ -215,6 +215,74 @@ class ChatInputViewModel(
     /** The draft from before an edit started, put back when the edit ends */
     private var draftBeforeEdit: String? = null
 
+    /** What was left unsent in other channels, put back when they're opened again */
+    private class Draft(
+        val text: String,
+        val attachments: List<PendingAttachment>,
+        val picked: Map<String, Suggestion>,
+    )
+
+    private val drafts = mutableMapOf<Long, Draft>()
+
+    /** The channel the text and files in the input belong to */
+    private var draftChannelId = openChannel.value.channelId
+
+    /** Keeps what was typed in the channel being left, and brings back the new channel's draft */
+    private fun switchDraft(channelId: Long) {
+        if (channelId == draftChannelId) return
+        // An edit is cancelled by the switch; the draft is what was there before it
+        val text = if (mode is ComposerMode.Edit) draftBeforeEdit.orEmpty() else pendingContent
+        if (text.isNotEmpty() || attachments.isNotEmpty()) {
+            drafts[draftChannelId] = Draft(text, attachments.toList(), picked.toMap())
+        } else {
+            drafts.remove(draftChannelId)
+        }
+
+        draftChannelId = channelId
+        val restored = drafts.remove(channelId)
+        attachments.clear()
+        restored?.attachments?.let(attachments::addAll)
+        picked.clear()
+        restored?.picked?.let(picked::putAll)
+        searchJob?.cancel()
+        searchedMembers.clear()
+        suggestions = emptyList()
+        query = null
+
+        val restoredText = restored?.text.orEmpty()
+        cursor = restoredText.length
+        // Still editing: the edit ends with the switch and puts this back
+        if (mode is ComposerMode.Edit) draftBeforeEdit = restoredText else pendingContent = restoredText
+    }
+
+    /** A message that failed to send goes back where it was typed, even if another channel is open now */
+    private fun restoreUnsent(channelId: Long, content: String) {
+        if (channelId == draftChannelId) {
+            if (pendingContent.isEmpty()) pendingContent = content
+            return
+        }
+        val draft = drafts[channelId]
+        if (draft == null || draft.text.isEmpty()) {
+            drafts[channelId] = Draft(content, draft?.attachments.orEmpty(), draft?.picked.orEmpty())
+        }
+    }
+
+    /** Sent files leave the input, or the draft they were moved to if the channel was left meanwhile */
+    private fun forgetSent(channelId: Long, files: List<PendingAttachment>) {
+        if (files.isEmpty()) return
+        if (channelId == draftChannelId) {
+            attachments.removeAll(files)
+            return
+        }
+        val draft = drafts[channelId] ?: return
+        val left = draft.attachments - files.toSet()
+        if (draft.text.isEmpty() && left.isEmpty()) {
+            drafts.remove(channelId)
+        } else {
+            drafts[channelId] = Draft(draft.text, left, draft.picked)
+        }
+    }
+
     fun setPendingMessage(content: String, cursor: Int = content.length) {
         pendingContent = content
         this.cursor = cursor
@@ -286,12 +354,12 @@ class ChatInputViewModel(
                         body = MessageBody(content = content, attachments = uploaded),
                     )
                 }
-                attachments.removeAll(files)
+                forgetSent(channelId, files)
                 if (currentMode !is ComposerMode.Normal) composer.setMode(ComposerMode.Normal)
             } catch (e: Exception) {
                 logger.warn("ChatInput", "Failed to send", e)
                 // Give the text back so it isn't lost; the files stay picked
-                if (pendingContent.isEmpty()) pendingContent = content
+                restoreUnsent(channelId, content)
                 toasts.showToast(
                     when {
                         e is UploadFailed -> R.string.composer_error_upload
@@ -311,6 +379,8 @@ class ChatInputViewModel(
     }
 
     init {
+        openChannel.collectIn(viewModelScope) { switchDraft(it.channelId) }
+
         gateway.events.filterIsInstance<GuildMemberChunkEvent>().collectIn(viewModelScope) { event ->
             if (event.data.guildId.value != openChannel.value.guildId) return@collectIn
             for (member in event.data.members) {

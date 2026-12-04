@@ -30,6 +30,8 @@ Later: server folders, invite dialog redesign, a WebRTC + DAVE spike for voice.
 | P1 | ✅ **The chat stayed on "An error occurred" after the connection came back** | Seen on a cold emulator start without network. `ChatViewModel` only reloaded the open channel on READY when it had loaded; it now also reloads from `State.Error`, so it loads as soon as the gateway is back (tested with Wi-Fi and data off, then on). The empty channel name in the header was the same failed load. |
 | P2 | ✅ **"Copy text" in the message menu for messages without text** | It copied an empty string and still said "copied". Hidden when the content is blank. |
 | P1 | ✅ **Jumping to a message from mentions, friends or a link could get lost** | Those screens went back with `replaceAll(Main)`, which builds a new Main entry and a new `ChatViewModel`. The old one, still closing, took the `ChatNavigator` request in its `longLivedScope` and jumped in a chat nobody saw; when the channel was already open nothing moved. `nav.toChat()` pops back to the existing Main entry instead (found while testing search, verified 3/3 on the emulator). |
+| P1 | ✅ **Typed text followed you into the next channel** | `ChatInputViewModel` is one instance for the whole chat and never looked at channel switches, so the text (and picked files) stayed in the input when another channel opened, ready to be sent to the wrong place. It now keeps a draft per channel (text, files, picked mentions) and puts it back when that channel opens again; a message that fails to send after switching goes back to its own channel's draft. Drafts live as long as the chat (not across restarts). |
+| P1 | ✅ **Links did nothing once the app had been started from a link** | `LinkActivity` shared the app's task affinity, so a cold start from a link made it the task's root. Later links (with `FLAG_ACTIVITY_NEW_TASK`, as browsers send them) only brought that task forward without running `LinkActivity` again. It now has an empty `taskAffinity`, so it never roots the app's task (tested: cold start from a link, then two more links). |
 
 ## Fixed along the way
 - READY failed to decode when a presence had a numeric activity timestamp (would have broken the whole session once presences were read); READY's presences, relationships and guild settings are now read item by item.
@@ -67,7 +69,7 @@ Later: server folders, invite dialog redesign, a WebRTC + DAVE spike for voice.
 | P2 | Create polls, "send as silent" (`@silent` → flag 4096), and suppress embeds (flag 4) | Input menu options that set `flags` on `MessageBody`. |
 | P2 | Voice messages (render + record) | Render: attachment flag `IS_VOICE_MESSAGE` with a waveform and player. Record: a hold-to-record mic button, OGG/Opus via `MediaRecorder`, uploaded with `duration_secs` and `waveform`. |
 | P2 | Message link previews | `discord.com/channels/g/c/m` links render as a quote card and open the message in place. |
-| P2 | Draft persistence per channel | `ComposerStore` keeps unsent text and attachments per channel id and restores them on switch. |
+| P2 | ◐ **Draft persistence per channel** | **Status:** drafts are kept per channel while the app runs (see Bugs). Left: keeping them across restarts. |
 | P2 | Bookmarks / "saved messages" (local), and copying text/links/IDs | Message menu actions (Copy ID needs a developer-mode setting). |
 
 ### Guilds, channels, social
