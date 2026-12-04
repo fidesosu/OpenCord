@@ -661,9 +661,10 @@ class ChatViewModel(
         }
 
         // A new gateway session (not a resume) doesn't replay what was missed while
-        // disconnected, so the open channel is fetched again
+        // disconnected, so the open channel is fetched again. A chat that failed to load (usually
+        // while offline) gets another try too, instead of waiting for Retry
         gateway.events.filterIsInstance<ReadyEvent>().collectIn(longLivedScope) {
-            if (state == State.Loaded) {
+            if (state == State.Loaded || state == State.Error) {
                 load(refresh = true)
             }
         }
