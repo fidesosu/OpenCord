@@ -25,7 +25,7 @@ Until then versions are 0.x.
 - [ ] Settings: message density, notifications, privacy basics
 
 ### Messages
-- [ ] Media viewer (zoom, swipe between images, video playback, save/share)
+- [x] Media viewer (zoom, swipe between images, video playback, save/share)
 - [x] Upload attachments (photo picker, files), with progress
 - [x] Attachments from the camera and the clipboard
 - [x] Unread and mention badges on guilds and DMs; channels marked read while viewed
