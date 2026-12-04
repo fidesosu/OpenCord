@@ -22,6 +22,9 @@ interface PersistentDataManager {
     var collapsedCategories: List<Long>
     fun addCollapsedCategory(id: Long)
     fun removeCollapsedCategory(id: Long)
+
+    /** Server folders the user opened in the server list */
+    var expandedFolders: Set<Long>
 }
 
 class PersistentDataManagerImpl(
@@ -72,6 +75,12 @@ class PersistentDataManagerImpl(
         collapsedCategories = collapsedCategories - id
     }
 
+    override var expandedFolders: Set<Long>
+        get() = getStringSet(EXPANDED_FOLDERS_KEY, emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(value) {
+            putStringSet(EXPANDED_FOLDERS_KEY, value.map { it.toString() }.toSet())
+        }
+
     companion object {
         const val CURRENT_GUILD_ID_KEY = "current_guild_id"
         // Start on the DM list (Home), like the official client, rather than an empty panel
@@ -82,5 +91,6 @@ class PersistentDataManagerImpl(
         const val CURRENT_CHANNEL_ID_DEFAULT = 0L
 
         const val COLLAPSED_CATEGORIES_ID_KEY = "collapsed_categories"
+        const val EXPANDED_FOLDERS_KEY = "expanded_folders"
     }
 }

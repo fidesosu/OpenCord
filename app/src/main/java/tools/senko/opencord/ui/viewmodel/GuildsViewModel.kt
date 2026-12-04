@@ -11,6 +11,10 @@ import tools.senko.opencord.store.GuildSettingsStore
 import tools.senko.opencord.notifications.GuildNotificationSettings
 import tools.senko.opencord.notifications.NotificationRules
 import tools.senko.opencord.store.PermissionStore
+import tools.senko.opencord.store.UserSettingsStore
+import tools.senko.opencord.domain.guild.GuildEntry
+import tools.senko.opencord.domain.guild.GuildOrder
+import tools.senko.opencord.domain.usersettings.DomainGuildFolder
 import tools.senko.opencord.store.can
 import tools.senko.opencord.domain.permissions.DomainPermission
 import tools.senko.opencord.rest.service.DiscordApiService
@@ -32,14 +36,58 @@ import kotlinx.coroutines.launch
 @Stable
 class GuildsViewModel(
     guildStore: GuildStore,
-    persistentDataManager: PersistentDataManager,
+    private val persistence: PersistentDataManager,
     private val unreadStore: UnreadStore,
     private val lastMessageStore: LastMessageStore,
     private val permissionStore: PermissionStore,
     private val guildSettingsStore: GuildSettingsStore,
     private val api: DiscordApiService,
     private val toasts: ToastManager,
-) : BasePersistenceViewModel(persistentDataManager) {
+    private val userSettingsStore: UserSettingsStore,
+) : BasePersistenceViewModel(persistence) {
+    /** The user's folders and server order, from guild_folders */
+    private var folders: List<DomainGuildFolder> = emptyList()
+    private val folderItems = mutableMapOf<Long, GuildItem.Folder>()
+
+    /** Every server's id, folded away or not, for the unread badges */
+    private var allGuildIds by mutableStateOf<List<Long>>(emptyList())
+
+    /** Puts the list together again from the servers, the folders and which folders are open */
+    private fun rebuild() {
+        val expanded = persistence.expandedFolders
+        val items = mutableListOf<GuildItem>(GuildItem.Header, GuildItem.Divider)
+        for (entry in GuildOrder.arrange(guildItemRefs.keys.toList(), folders)) {
+            when (entry) {
+                is GuildEntry.Single -> items += guildItemRefs.getValue(entry.guildId).apply { folder = null }
+                is GuildEntry.Folder -> {
+                    val id = entry.folder.id ?: continue
+                    val guilds = entry.guildIds.map { guildItemRefs.getValue(it) }
+                    val folder = folderItems.getOrPut(id) { GuildItem.Folder(id) }.apply {
+                        name = entry.folder.name
+                        color = entry.folder.color
+                        this.guilds = guilds
+                        this.expanded = id in expanded
+                    }
+                    items += folder
+                    guilds.forEachIndexed { i, guild ->
+                        guild.folder = GuildItem.InFolder(folder, last = i == guilds.lastIndex)
+                        if (folder.expanded) items += guild
+                    }
+                }
+            }
+        }
+        folderItems.keys.retainAll(items.mapNotNull { (it as? GuildItem.Folder)?.id }.toSet())
+        listItems.clear()
+        listItems.addAll(items)
+        allGuildIds = guildItemRefs.keys.toList()
+    }
+
+    fun toggleFolder(id: Long) {
+        val expanded = persistence.expandedFolders
+        persistence.expandedFolders = if (id in expanded) expanded - id else expanded + id
+        rebuild()
+    }
+
     /**
      * Where an invite to [guildId] leads: the open channel when it's in that server, otherwise
      * its oldest text channel where the user may create invites. Null when there's none.
@@ -116,7 +164,7 @@ class GuildsViewModel(
             lastMessageStore.lastMessageIds,
             permissionStore.version,
             guildSettingsStore.settings,
-            snapshotFlow { listItems.mapNotNull { (it as? GuildItem.Guild)?.data?.id } },
+            snapshotFlow { allGuildIds },
         ) { states, lastIds, _, settings, guildIds -> UnreadInputs(guildIds, states, lastIds, settings) }
             .debounce(100)
             .map { computeUnreads(it.guildIds, it.states, it.lastIds, it.settings) }
@@ -189,17 +237,22 @@ class GuildsViewModel(
                 )
             }
 
+            // Cached ones first, then those the gateway added meanwhile
+            val addedEarly = guildItemRefs.toMap()
+            guildItemRefs.clear()
             guildItemRefs.putAll(items.asSequence().map { it.data.id to it })
-            val addedEarly = listItems.toList()
-            listItems.clear()
-            listItems.add(GuildItem.Header)
-            listItems.add(GuildItem.Divider)
-            listItems.addAll(items)
-            listItems.addAll(addedEarly)
+            guildItemRefs.putAll(addedEarly)
+            rebuild()
             state = State.Loaded
         }
 
         observeUnreads()
+
+        userSettingsStore.observeUserSettings().collectIn(viewModelScope) {
+            if (it.guildFolders == folders) return@collectIn
+            folders = it.guildFolders
+            if (state == State.Loaded) rebuild()
+        }
 
         guildStore.observeGuilds().collectIn(viewModelScope) { event ->
             event.fold(
@@ -209,18 +262,14 @@ class GuildsViewModel(
                     if (existingItem != null) {
                         existingItem.data = it
                     } else {
-                        val item = GuildItem.Guild(it)
-                        listItems.add(item)
-                        guildItemRefs[it.id] = item
+                        guildItemRefs[it.id] = GuildItem.Guild(it)
+                        rebuild()
                     }
                 },
                 onUpdate = { guildItemRefs[it.id]?.data = it },
                 onDelete = { guildId ->
-                    val item = guildItemRefs.remove(guildId)
-                        ?: return@fold
-
-                    // Guaranteed if item retrieved
-                    listItems.removeFirst { it === item }
+                    guildItemRefs.remove(guildId) ?: return@fold
+                    rebuild()
                 },
             )
 
@@ -266,7 +315,30 @@ class GuildsViewModel(
             /** Muted guilds are drawn faded */
             var muted by mutableStateOf(false)
 
+            /** The folder it's in, for the folder's background behind it */
+            var folder by mutableStateOf<InFolder?>(null)
+
             override val key get() = data.id
+        }
+
+        @Immutable
+        data class InFolder(val folder: Folder, val last: Boolean)
+
+        /** A server folder: a 2x2 preview of its servers when closed, its servers below when open */
+        @Stable
+        class Folder(val id: Long) : GuildItem {
+            var name by mutableStateOf<String?>(null)
+
+            /** RGB, null for the default */
+            var color by mutableStateOf<Int?>(null)
+            var guilds by mutableStateOf<List<Guild>>(emptyList())
+            var expanded by mutableStateOf(false)
+
+            val unread get() = guilds.any { it.unread }
+            val mentionCount get() = guilds.sumOf { it.mentionCount }
+            val selected get() = guilds.any { it.selected }
+
+            override val key get() = "folder-$id"
         }
     }
 }

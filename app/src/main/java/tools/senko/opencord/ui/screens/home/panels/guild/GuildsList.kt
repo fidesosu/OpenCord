@@ -114,6 +114,7 @@ fun GuildsList(
                 },
                 directMessagesSelected = viewModel.directMessagesSelected,
                 onGuildLongClick = { menuFor = it },
+                onFolderClick = viewModel::toggleFolder,
             )
         }
         GuildsViewModel.State.Error -> {

@@ -19,6 +19,9 @@ import tools.senko.opencord.ui.components.guild.list.GuildsListHeaderItem
 import tools.senko.opencord.ui.components.guild.list.GuildsListItemImage
 import tools.senko.opencord.ui.components.guild.list.GuildsListTextItem
 import tools.senko.opencord.ui.components.guild.list.RegularGuildItem
+import tools.senko.opencord.ui.components.guild.list.GuildsListFolderIcon
+import tools.senko.opencord.ui.components.guild.list.folderBackground
+import tools.senko.opencord.ui.components.guild.list.folderColor
 import tools.senko.opencord.ui.viewmodel.GuildsViewModel.GuildItem
 
 @Composable
@@ -30,10 +33,12 @@ fun GuildsListLoaded(
     modifier: Modifier = Modifier,
     directMessagesMentions: Int = 0,
     onGuildLongClick: (GuildItem.Guild) -> Unit = {},
+    onFolderClick: (Long) -> Unit = {},
 ) {
+    val gap = 8.dp
     LazyColumn(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(gap),
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
@@ -62,11 +67,42 @@ fun GuildsListLoaded(
                     )
                 }
 
+                is GuildItem.Folder -> {
+                    val tint = folderColor(item.color).copy(alpha = 0.18f)
+                    RegularGuildItem(
+                        modifier = Modifier
+                            .fillParentMaxWidth()
+                            .then(
+                                if (item.expanded) Modifier.folderBackground(tint, top = true, bottom = item.guilds.isEmpty(), gap = gap)
+                                else Modifier,
+                            ),
+                        // Closed, it stands for its servers: selected, unread and mentions show on it
+                        selected = !item.expanded && item.selected,
+                        showIndicator = !item.expanded && item.unread,
+                        mentionCount = if (item.expanded) 0 else item.mentionCount,
+                        onClick = { onFolderClick(item.id) },
+                    ) {
+                        GuildsListFolderIcon(item)
+                    }
+                }
+
                 is GuildItem.Guild -> {
                     val guild = item.data
+                    val inFolder = item.folder
 
                     RegularGuildItem(
-                        modifier = Modifier.fillParentMaxWidth(),
+                        modifier = Modifier
+                            .fillParentMaxWidth()
+                            .then(
+                                if (inFolder != null) {
+                                    Modifier.folderBackground(
+                                        color = folderColor(inFolder.folder.color).copy(alpha = 0.18f),
+                                        top = false,
+                                        bottom = inFolder.last,
+                                        gap = gap,
+                                    )
+                                } else Modifier,
+                            ),
                         selected = item.selected,
                         showIndicator = item.unread,
                         mentionCount = item.mentionCount,

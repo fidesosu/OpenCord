@@ -8,6 +8,8 @@ data class DomainGuildFolder(
     val id: Long?,
     val guildIds: List<Long>,
     val name: String?,
+    /** RGB, null for the default color */
+    val color: Int?,
 )
 
 fun ApiGuildFolder.toDomain(): DomainGuildFolder {
@@ -15,5 +17,6 @@ fun ApiGuildFolder.toDomain(): DomainGuildFolder {
         id = id?.value,
         guildIds = guildIds.map { it.value },
         name = name,
+        color = color,
     )
 }

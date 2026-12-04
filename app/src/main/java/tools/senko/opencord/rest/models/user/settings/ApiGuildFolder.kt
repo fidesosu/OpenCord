@@ -15,6 +15,10 @@ data class ApiGuildFolder(
 
     @SerialName("name")
     val name: String? = null,
+
+    /** RGB */
+    @SerialName("color")
+    val color: Int? = null,
 )
 
 fun DomainGuildFolder.toApi(): ApiGuildFolder {
@@ -22,5 +26,6 @@ fun DomainGuildFolder.toApi(): ApiGuildFolder {
         id = id?.let { ApiSnowflake(it) },
         guildIds = guildIds.map { ApiSnowflake(it) },
         name = name,
+        color = color,
     )
 }
