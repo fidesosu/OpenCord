@@ -94,7 +94,13 @@ class MessageActionRegistry {
             MessageAction("mark_unread", R.string.message_action_mark_unread, R.drawable.ic_mark_unread) { it.menu.onMarkUnread() }
         )
         register(
-            MessageAction("copy_text", R.string.message_action_copy_text, R.drawable.ic_file_copy) { it.menu.onCopyMessage() }
+            MessageAction(
+                "copy_text",
+                R.string.message_action_copy_text,
+                R.drawable.ic_file_copy,
+                // A message that's only attachments or embeds has nothing to copy
+                isVisible = { it.message.content.isNotBlank() },
+            ) { it.menu.onCopyMessage() }
         )
         register(
             MessageAction("copy_link", R.string.message_action_copy_link, R.drawable.ic_link) { it.menu.onCopyLink() }
