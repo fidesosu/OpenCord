@@ -16,6 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.koin.compose.koinInject
+import tools.senko.opencord.ui.components.message.MessageContent
+import tools.senko.opencord.util.MessageRenderContext
+import tools.senko.opencord.util.SimpleAstParser
+import tools.senko.simpleast.render
 import androidx.annotation.DrawableRes
 import tools.senko.opencord.domain.channel.DomainAnnouncementChannel
 import tools.senko.opencord.domain.channel.DomainChannel
@@ -37,6 +46,17 @@ fun Chat(
 ) {
     var showThreads by remember { mutableStateOf(false) }
     var showNewPost by remember { mutableStateOf(false) }
+    var showTopic by remember { mutableStateOf(false) }
+
+    if (showTopic) {
+        val channel = viewModel.channel
+        val topic = channelTopic(channel)
+        if (channel != null && topic != null) {
+            TopicSheet(channel = channel, topic = topic, onDismiss = { showTopic = false })
+        } else {
+            showTopic = false
+        }
+    }
 
     if (showThreads) {
         ThreadsSheet(
@@ -63,23 +83,40 @@ fun Chat(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    val topic = channelTopic(viewModel.channel)
+                    Column(
+                        modifier = if (topic != null) Modifier.clickable { showTopic = true } else Modifier,
                     ) {
-                        if (viewModel.channelName.isNotEmpty() && !viewModel.isDirectMessage) {
-                            Icon(
-                                painter = painterResource(channelIcon(viewModel.channel)),
-                                contentDescription = null,
-                                modifier = Modifier,
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (viewModel.channelName.isNotEmpty() && !viewModel.isDirectMessage) {
+                                Icon(
+                                    painter = painterResource(channelIcon(viewModel.channel)),
+                                    contentDescription = null,
+                                    modifier = Modifier,
+                                )
+                            }
+                            Text(
+                                text = if (viewModel.isDirectMessage) "@${viewModel.channelName}" else viewModel.channelName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = if (topic != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                             )
                         }
-                        Text(
-                            text = if (viewModel.isDirectMessage) "@${viewModel.channelName}" else viewModel.channelName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
+                        // The topic's first line; tapping the title shows all of it
+                        if (topic != null) {
+                            val rendered = rememberTopic(topic)
+                            val end = rendered.indexOf('\n').takeIf { it >= 0 } ?: rendered.length
+                            Text(
+                                text = rendered.subSequence(0, end),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -222,6 +259,51 @@ fun Chat(
 }
 
 @DrawableRes
+/** A channel's topic, when it has one */
+fun channelTopic(channel: DomainChannel?): String? = when (channel) {
+    is DomainTextChannel -> channel.topic
+    is DomainAnnouncementChannel -> channel.topic
+    is DomainForumChannel -> channel.topic
+    else -> null
+}?.takeIf { it.isNotBlank() }
+
+/** [topic] rendered like message text: markdown, links, mentions */
+@Composable
+private fun rememberTopic(topic: String): AnnotatedString {
+    val parser: SimpleAstParser = koinInject()
+    return remember(topic) {
+        render(nodes = parser.parse(topic, null), renderContext = MessageRenderContext(emptyMap())).toAnnotatedString()
+    }
+}
+
+/** The whole topic, with its markdown, links and mentions */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopicSheet(channel: DomainChannel, topic: String, onDismiss: () -> Unit) {
+    val rendered = rememberTopic(topic)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(painter = painterResource(channelIcon(channel)), contentDescription = null)
+                Text(channel.name, style = MaterialTheme.typography.titleLarge)
+            }
+            Text(
+                text = stringResource(R.string.chat_topic),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            MessageContent(text = rendered)
+        }
+    }
+}
+
 fun channelIcon(channel: DomainChannel?): Int = when (channel) {
     is DomainAnnouncementChannel -> R.drawable.ic_channel_announcements
     is DomainForumChannel -> R.drawable.ic_forum
