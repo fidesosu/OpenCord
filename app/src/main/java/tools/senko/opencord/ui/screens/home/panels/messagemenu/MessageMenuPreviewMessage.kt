@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import tools.senko.opencord.R
@@ -88,9 +89,9 @@ fun MessageMenuPreviewMessage(
                         ProvideContentAlpha(ContentAlpha.high) {
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic)) {
                                 if (message.attachments.isNotEmpty()) {
-                                    Text("${message.attachments.size} attachments")
+                                    Text(pluralStringResource(R.plurals.message_attachments, message.attachments.size, message.attachments.size))
                                 } else if (message.embeds.isNotEmpty()) {
-                                    Text("${message.embeds.size} embeds")
+                                    Text(pluralStringResource(R.plurals.message_embeds, message.embeds.size, message.embeds.size))
                                 }
                             }
                         }

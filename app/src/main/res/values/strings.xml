@@ -157,6 +157,14 @@
         <item quantity="one">%1$d vote</item>
         <item quantity="other">%1$d votes</item>
     </plurals>
+    <plurals name="message_attachments">
+        <item quantity="one">%1$d attachment</item>
+        <item quantity="other">%1$d attachments</item>
+    </plurals>
+    <plurals name="message_embeds">
+        <item quantity="one">%1$d embed</item>
+        <item quantity="other">%1$d embeds</item>
+    </plurals>
     <string name="chat_typing_one">%1$s is typing…</string>
     <string name="chat_typing_two">%1$s and %2$s are typing…</string>
     <string name="chat_typing_three">%1$s, %2$s and %3$s are typing…</string>
