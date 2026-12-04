@@ -3,7 +3,7 @@ package tools.senko.opencord.ui.screens.media
 import android.content.Intent
 import android.os.Parcelable
 import android.widget.FrameLayout
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -40,6 +40,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import org.koin.compose.koinInject
@@ -105,14 +106,18 @@ fun MediaViewerScreen(
     val current = data.media[pagerState.currentPage]
 
     // Swipe down (or up) to close: the media follows the finger and the background fades
-    val dismissOffset = remember { Animatable(0f) }
+    // A plain float updated right in the drag callback: launching a snapTo per delta left some
+    // queued past the release, where they cancelled the spring back and the picture stayed down
+    var dismissOffset by remember { mutableFloatStateOf(0f) }
+    // The spring back or fling out after a drag; a new drag takes over from where it is
+    var settleJob by remember { mutableStateOf<Job?>(null) }
     val dismissDistance = with(LocalDensity.current) { DISMISS_DISTANCE.toPx() }
-    val dragProgress = (abs(dismissOffset.value) / (dismissDistance * 2)).coerceIn(0f, 1f)
+    val dragProgress = (abs(dismissOffset) / (dismissDistance * 2)).coerceIn(0f, 1f)
     // Swiped away: the picture leaves the screen instead of flying back into its thumbnail
     var swipedAway by remember { mutableStateOf(false) }
     val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val dismissDrag = rememberDraggableState { delta ->
-        scope.launch { dismissOffset.snapTo(dismissOffset.value + delta) }
+        if (!swipedAway) dismissOffset += delta
     }
 
     Box(
@@ -122,15 +127,23 @@ fun MediaViewerScreen(
             .draggable(
                 state = dismissDrag,
                 orientation = Orientation.Vertical,
-                enabled = !zoomed,
+                enabled = !zoomed && !swipedAway,
+                onDragStarted = { settleJob?.cancel() },
                 onDragStopped = { velocity ->
-                    if (abs(dismissOffset.value) > dismissDistance || abs(velocity) > DISMISS_VELOCITY) {
-                        swipedAway = true
-                        val direction = if (dismissOffset.value + velocity * 0.1f < 0f) -1f else 1f
-                        dismissOffset.animateTo(direction * screenHeight, tween(DISMISS_OUT_MS))
-                        onBackClick()
-                    } else {
-                        dismissOffset.animateTo(0f)
+                    settleJob?.cancel()
+                    settleJob = scope.launch {
+                        if (abs(dismissOffset) > dismissDistance || abs(velocity) > DISMISS_VELOCITY) {
+                            swipedAway = true
+                            val direction = if (dismissOffset + velocity * 0.1f < 0f) -1f else 1f
+                            animate(dismissOffset, direction * screenHeight, animationSpec = tween(DISMISS_OUT_MS)) { value, _ ->
+                                dismissOffset = value
+                            }
+                            onBackClick()
+                        } else {
+                            animate(dismissOffset, 0f, initialVelocity = velocity) { value, _ ->
+                                dismissOffset = value
+                            }
+                        }
                     }
                 },
             ),
@@ -143,7 +156,7 @@ fun MediaViewerScreen(
                 .fillMaxSize()
                 // A layout offset, not a graphics layer: the shared element on close starts from
                 // the laid-out position, so it flies from where the finger left the picture
-                .offset { IntOffset(0, dismissOffset.value.roundToInt()) },
+                .offset { IntOffset(0, dismissOffset.roundToInt()) },
         ) { page ->
             val media = data.media[page]
             if (media.isVideo) {
@@ -163,7 +176,7 @@ fun MediaViewerScreen(
             }
         }
 
-        if (showControls && dismissOffset.value == 0f) {
+        if (showControls && dismissOffset == 0f) {
             Surface(
                 color = Color.Black.copy(alpha = 0.55f),
                 contentColor = Color.White,
