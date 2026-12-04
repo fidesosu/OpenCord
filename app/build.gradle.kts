@@ -40,14 +40,29 @@ android {
         )
     }
 
+    // The translations, as resource qualifiers (fi-rFI): from the values-* folders, without
+    // other qualifiers like values-night-v31
+    val translations = project.projectDir.resolve("src/main/res")
+        .listFiles { f -> f.isDirectory }
+        ?.mapNotNull { it.name.split("values-").getOrNull(1) }
+        ?.filter { Regex("""[a-z]{2,3}(-r[A-Z]{2})?""").matches(it) }
+        ?.sorted()
+        ?: error("could not get res values folders")
+
     androidResources {
         // Limit 3rd party strings to just the languages we support
-        localeFilters += project.projectDir.resolve("src/main/res")
-            .listFiles { f -> f.isDirectory }
-            ?.mapNotNull { it.name.split("values-").getOrNull(1) }
-            // Only translations (values-fi-rFI), not qualifiers like values-night-v31
-            ?.filter { Regex("""[a-z]{2,3}(-r[A-Z]{2})?""").matches(it) }
-            ?: error("could not get res values folders")
+        localeFilters += translations
+        // The languages offered in the system's per-app language setting
+        generateLocaleConfig = true
+    }
+
+    defaultConfig {
+        // The in-app language picker's choices, as language tags (fi-FI)
+        buildConfigField(
+            "String[]",
+            "APP_LOCALES",
+            translations.joinToString(prefix = "{", postfix = "}") { buildString { append('"'); append(it.replace("-r", "-")); append('"') } },
+        )
     }
 
     signingConfigs {

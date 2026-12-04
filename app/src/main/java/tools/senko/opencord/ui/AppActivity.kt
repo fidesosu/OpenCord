@@ -23,7 +23,7 @@ import tools.senko.opencord.ui.screens.media.LocalMediaViewer
 import androidx.compose.runtime.CompositionLocalProvider
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,7 +62,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 
-class AppActivity : ComponentActivity() {
+class AppActivity : AppCompatActivity() {
     private val scope = MainScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -38,6 +38,8 @@ import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.SettingsViewModel
 import tools.senko.opencord.util.CrashLog
+import tools.senko.opencord.util.AppLanguage
+import androidx.compose.foundation.clickable
 import tools.senko.opencord.util.GatewayStats
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +57,11 @@ fun Settings(
 ) {
     val context = LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
+    var pickLanguage by remember { mutableStateOf(false) }
+
+    if (pickLanguage) {
+        LanguageDialog(onDismiss = { pickLanguage = false })
+    }
     var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
     var showCrash by remember { mutableStateOf(false) }
     var connectionStats by remember { mutableStateOf<String?>(null) }
@@ -298,6 +305,17 @@ fun Settings(
                 }
             }
 
+            item(key = "language") {
+                SettingsSection(title = stringResource(R.string.settings_language)) {
+                    SettingsRow(
+                        title = stringResource(R.string.settings_app_language),
+                        subtitle = AppLanguage.current?.let(AppLanguage::displayName)
+                            ?: stringResource(R.string.settings_language_system),
+                        onClick = { pickLanguage = true },
+                    )
+                }
+            }
+
             item(key = "about") {
                 SettingsSection(title = stringResource(R.string.settings_about)) {
                     SettingsRow(
@@ -390,6 +408,50 @@ private fun SettingsSection(
             Column(content = content)
         }
     }
+}
+
+/** Picks the app's language from its translations, or the system's */
+@Composable
+private fun LanguageDialog(onDismiss: () -> Unit) {
+    val current = AppLanguage.current
+    // Each named in its own language, so whoever reads it finds theirs
+    val choices = remember {
+        listOf<String?>(null) + AppLanguage.available.sortedBy { AppLanguage.displayName(it).lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_app_language)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(choices.size) { i ->
+                    val tag = choices[i]
+                    val selected = if (tag == null) current == null
+                        else current != null && java.util.Locale.forLanguageTag(current) == java.util.Locale.forLanguageTag(tag)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onDismiss()
+                                if (tag != current) AppLanguage.set(tag)
+                            }
+                            .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text(
+                            text = tag?.let(AppLanguage::displayName) ?: stringResource(R.string.settings_language_system),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 @Composable
