@@ -13,6 +13,7 @@ import tools.senko.opencord.gateway.event.MessageCreateEvent
 import tools.senko.opencord.gateway.event.MessageReactionAddEvent
 import tools.senko.opencord.gateway.event.MessageReactionRemoveAllEvent
 import tools.senko.opencord.gateway.event.MessageReactionRemoveEvent
+import tools.senko.opencord.gateway.event.MessageReactionRemoveEmojiEvent
 import tools.senko.opencord.gateway.onEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,9 +33,11 @@ data class ReactionUpdateData(
     val meReacted: Boolean?,
 )
 
+/** Reactions removed from a message: all of them, or only the ones with [emoji] */
 data class ReactionRemoveAllData(
     val messageId: Long,
     val channelId: Long,
+    val emoji: DomainEmoji? = null,
 )
 
 interface ReactionStore {
@@ -162,6 +165,23 @@ class ReactionStoreImpl(
             )
 
             cache.reactions().deleteByMessage(messageId)
+        }
+
+        gateway.onEvent<MessageReactionRemoveEmojiEvent> { event ->
+            val messageId = event.data.messageId.value
+
+            _events.emit(
+                ReactionEvent.Delete(
+                    ReactionRemoveAllData(
+                        messageId = messageId,
+                        channelId = event.data.channelId.value,
+                        emoji = event.data.emoji.toDomain(),
+                    ),
+                ),
+            )
+
+            // The cache stores a missing id as 0 and a missing name as ""
+            cache.reactions().deleteEmoji(messageId, event.data.emoji.id?.value ?: 0, event.data.emoji.name ?: "")
         }
     }
 }

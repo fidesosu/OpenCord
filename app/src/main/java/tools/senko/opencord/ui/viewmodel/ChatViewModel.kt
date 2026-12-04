@@ -30,6 +30,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.ReadyEvent
+import tools.senko.opencord.gateway.event.MessagePollVoteEvent
+import tools.senko.opencord.domain.message.PollVotes
 import kotlinx.coroutines.withContext
 import tools.senko.opencord.R
 import tools.senko.opencord.manager.ToastManager
@@ -526,6 +528,19 @@ class ChatViewModel(
             myRoleIds = guildId.takeIf { it > 0 }?.let { permissionStore.myRoles(it) }.orEmpty()
         }
 
+        // Live poll votes; the user's own made here were already applied when voting
+        gateway.events.filterIsInstance<MessagePollVoteEvent>().collectIn(viewModelScope) { event ->
+            val data = event.data
+            if (data.channelId.value != channelId) return@collectIn
+            val item = getMessageItemIndex(data.messageId.value)?.let { sortedMessages.getOrNull(it) } ?: return@collectIn
+            val message = item.message as? DomainMessageRegular ?: return@collectIn
+            val extras = message.extras ?: return@collectIn
+            val poll = extras.poll ?: return@collectIn
+            val updated = PollVotes.apply(poll, data.answerId, event.added, mine = data.userId.value == currentUserId)
+            if (updated === poll) return@collectIn
+            item.message = message.copy(extras = extras.copy(poll = updated))
+        }
+
         reactionStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
             event.fold(
                 onAdd = { /* onAdd doesn't exist */ },
@@ -550,8 +565,10 @@ class ChatViewModel(
                     }
                 },
                 onDelete = { data ->
-                    getMessageItemIndex(data.messageId)
-                        ?.let { sortedMessages.getOrNull(it)?.reactions?.clear() }
+                    val reactions = getMessageItemIndex(data.messageId)
+                        ?.let { sortedMessages.getOrNull(it)?.reactions }
+                        ?: return@fold
+                    if (data.emoji != null) reactions.remove(data.emoji.identifier) else reactions.clear()
                 },
             )
         }

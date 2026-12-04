@@ -101,6 +101,17 @@ class EventDeserializationStrategy(
                     data = decoder.decodeSerializableValue(MessageReactionRemoveData.serializer()),
                 )
             }
+            EventName.MessagePollVoteAdd, EventName.MessagePollVoteRemove -> {
+                MessagePollVoteEvent(
+                    data = decoder.decodeSerializableValue(MessagePollVoteData.serializer()),
+                    added = eventName == EventName.MessagePollVoteAdd,
+                )
+            }
+            EventName.MessageReactionRemoveEmoji -> {
+                MessageReactionRemoveEmojiEvent(
+                    data = decoder.decodeSerializableValue(MessageReactionRemoveEmojiData.serializer()),
+                )
+            }
             EventName.MessageReactionRemoveAll -> {
                 MessageReactionRemoveAllEvent(
                     data = decoder.decodeSerializableValue(MessageReactionRemoveAllData.serializer()),

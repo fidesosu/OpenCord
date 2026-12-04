@@ -46,6 +46,9 @@ interface ReactionsDao {
     @Query("DELETE FROM reactions WHERE message_id = :messageId")
     fun deleteByMessage(messageId: Long)
 
+    @Query("DELETE FROM reactions WHERE message_id = :messageId AND emoji_id = :emojiId AND emoji_name = :emojiName")
+    fun deleteEmoji(messageId: Long, emojiId: Long, emojiName: String)
+
 //    @Query("DELETE FROM reactions WHERE message_guild_id = :guildId")
 //    fun deleteByGuild(guildId: Long)
 

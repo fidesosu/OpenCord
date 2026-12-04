@@ -29,6 +29,9 @@ enum class EventName(val eventName: String) {
     MessageReactionAdd("MESSAGE_REACTION_ADD"),
     MessageReactionRemove("MESSAGE_REACTION_REMOVE"),
     MessageReactionRemoveAll("MESSAGE_REACTION_REMOVE_ALL"),
+    MessageReactionRemoveEmoji("MESSAGE_REACTION_REMOVE_EMOJI"),
+    MessagePollVoteAdd("MESSAGE_POLL_VOTE_ADD"),
+    MessagePollVoteRemove("MESSAGE_POLL_VOTE_REMOVE"),
     SessionsReplace("SESSIONS_REPLACE"),
     GuildMemberChunk("GUILD_MEMBER_CHUNK"),
     GuildMemberListUpdate("GUILD_MEMBER_LIST_UPDATE"),
@@ -49,7 +52,6 @@ enum class EventName(val eventName: String) {
     UserGuildSettingsUpdate("USER_GUILD_SETTINGS_UPDATE");
     // PRESENCE_UPDATE and USER_SETTINGS_PROTO_UPDATE aren't handled yet; leaving them out
     // maps them to Unknown, which is skipped before decoding
-    //    MessageReactionRemoveEmoji("MESSAGE_REACTION_REMOVE_EMOJI"),
 
     companion object Serializer : KSerializer<EventName> {
         override val descriptor: SerialDescriptor
