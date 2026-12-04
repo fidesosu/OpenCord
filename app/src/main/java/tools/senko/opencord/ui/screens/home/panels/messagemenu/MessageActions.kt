@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.screens.home.panels.messagemenu
 
+import tools.senko.opencord.domain.message.DomainMessageRegular
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
@@ -57,6 +58,15 @@ class MessageActionRegistry {
     init {
         register(
             MessageAction("reply", R.string.message_action_reply, R.drawable.ic_reply) { it.menu.onReply() }
+        )
+        register(
+            MessageAction(
+                key = "forward",
+                label = R.string.message_action_forward,
+                icon = R.drawable.ic_forward,
+                // System messages (joins, pins...) can't be forwarded
+                isVisible = { it.message is DomainMessageRegular },
+            ) { it.menu.onForward() }
         )
         register(
             MessageAction(

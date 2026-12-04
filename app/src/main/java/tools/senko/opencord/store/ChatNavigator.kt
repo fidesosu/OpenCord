@@ -1,5 +1,7 @@
 package tools.senko.opencord.store
 
+import tools.senko.opencord.domain.message.DomainMessage
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,18 @@ class ChatNavigator {
 
     fun dismissInvite() {
         _invite.value = null
+    }
+
+    /** A message picked to be forwarded, shown in the forward sheet over the app */
+    private val _forward = MutableStateFlow<DomainMessage?>(null)
+    val forward: StateFlow<DomainMessage?> = _forward.asStateFlow()
+
+    fun forward(message: DomainMessage) {
+        _forward.value = message
+    }
+
+    fun dismissForward() {
+        _forward.value = null
     }
 
     /** The chat took the request */

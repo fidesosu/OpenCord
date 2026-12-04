@@ -376,4 +376,11 @@
     <string name="dm_action_unmute">Unmute conversation</string>
     <string name="dm_action_leave_group">Leave group</string>
     <string name="dm_close_failed">Couldn\'t close the conversation</string>
+    <string name="message_action_forward">Forward</string>
+    <string name="forward_title">Forward to</string>
+    <string name="forward_search">Search DMs and channels</string>
+    <string name="forward_note">Add a message (optional)</string>
+    <string name="forward_send">Send</string>
+    <string name="forward_sent">Sent</string>
+    <string name="forward_failed">Couldn\'t forward the message</string>
 </resources>

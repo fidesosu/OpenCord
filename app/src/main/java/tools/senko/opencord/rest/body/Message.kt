@@ -44,7 +44,15 @@ data class MessageReferenceBody(
 
     @SerialName("guild_id")
     val guildId: String? = null,
-)
+
+    /** null (0) for a reply, [TYPE_FORWARD] for a forward */
+    @SerialName("type")
+    val type: Int? = null,
+) {
+    companion object {
+        const val TYPE_FORWARD = 1
+    }
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

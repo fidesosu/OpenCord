@@ -127,6 +127,13 @@ class AppActivity : ComponentActivity() {
                 invite?.let { code ->
                     InviteDialog(code = code, onDismiss = navigator::dismissInvite)
                 }
+                val forward by navigator.forward.collectAsState()
+                forward?.let { message ->
+                    tools.senko.opencord.ui.screens.forward.ForwardSheet(
+                        message = message,
+                        onDismiss = navigator::dismissForward,
+                    )
+                }
 
                 CompositionLocalProvider(
                     LocalMediaViewer provides { data -> nav.navigate(AppDestination.MediaViewer(data)) },

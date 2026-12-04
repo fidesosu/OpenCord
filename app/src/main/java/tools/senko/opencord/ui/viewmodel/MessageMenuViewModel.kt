@@ -54,6 +54,7 @@ class MessageMenuViewModel(
     private val emojiStore: tools.senko.opencord.store.EmojiStore,
     private val frecency: tools.senko.opencord.manager.EmojiFrecency,
     val actionRegistry: MessageActionRegistry,
+    private val navigator: tools.senko.opencord.store.ChatNavigator,
 ) : ViewModel() {
     sealed interface State {
         object Loading : State
@@ -190,6 +191,11 @@ class MessageMenuViewModel(
         runAction(R.string.message_error_mark_unread) {
             unreads.markUnread(msg.channelId, msg.id)
         }
+    }
+
+    fun onForward() {
+        navigator.forward(message ?: return)
+        state = State.Closing
     }
 
     fun onCreateThread() {
