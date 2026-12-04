@@ -1,6 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.currentuser.sheet
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,13 +27,13 @@ import tools.senko.opencord.ui.components.OCImage
 import tools.senko.opencord.ui.components.OCSize
 import tools.senko.opencord.ui.viewmodel.CurrentUserViewModel
 
-private data class StatusOption(val status: DomainUserStatus, val label: String, @DrawableRes val icon: Int)
+private data class StatusOption(val status: DomainUserStatus, @StringRes val label: Int, @DrawableRes val icon: Int)
 
 private val statusOptions = listOf(
-    StatusOption(DomainUserStatus.Online, "Online", R.drawable.ic_status_online),
-    StatusOption(DomainUserStatus.Idle, "Idle", R.drawable.ic_status_idle),
-    StatusOption(DomainUserStatus.Dnd, "Do Not Disturb", R.drawable.ic_status_dnd),
-    StatusOption(DomainUserStatus.Invisible, "Invisible", R.drawable.ic_status_invisible),
+    StatusOption(DomainUserStatus.Online, R.string.status_online, R.drawable.ic_status_online),
+    StatusOption(DomainUserStatus.Idle, R.string.status_idle, R.drawable.ic_status_idle),
+    StatusOption(DomainUserStatus.Dnd, R.string.status_dnd, R.drawable.ic_status_dnd),
+    StatusOption(DomainUserStatus.Invisible, R.string.status_invisible, R.drawable.ic_status_invisible),
 )
 
 @Composable
@@ -99,10 +101,10 @@ fun CurrentUserSheet(
                 }
             }
 
-            SheetSection(title = "Status") {
+            SheetSection(title = stringResource(R.string.current_user_status)) {
                 for (option in statusOptions) {
                     SheetRow(
-                        title = option.label,
+                        title = stringResource(option.label),
                         selected = viewModel.userStatus == option.status,
                         onClick = {
                             viewModel.setStatus(option.status)
@@ -120,7 +122,9 @@ fun CurrentUserSheet(
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 SheetRow(
-                    title = if (viewModel.userCustomStatus != null) "Edit custom status" else "Set a custom status",
+                    title = stringResource(
+                        if (viewModel.userCustomStatus != null) R.string.current_user_custom_status_edit else R.string.current_user_set_status,
+                    ),
                     subtitle = viewModel.userCustomStatus?.text,
                     onClick = { editingCustomStatus = true },
                     leading = {
@@ -136,7 +140,7 @@ fun CurrentUserSheet(
                             IconButton(onClick = { viewModel.setCustomStatus(null) }) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_cancel),
-                                    contentDescription = "Clear custom status",
+                                    contentDescription = stringResource(R.string.current_user_custom_status_clear),
                                 )
                             }
                         }
@@ -144,7 +148,7 @@ fun CurrentUserSheet(
                 )
             }
 
-            SheetSection(title = "Accounts") {
+            SheetSection(title = stringResource(R.string.current_user_accounts)) {
                 for (account in viewModel.accounts) {
                     AccountRow(
                         account = account,
@@ -158,7 +162,7 @@ fun CurrentUserSheet(
                     )
                 }
                 SheetRow(
-                    title = "Add an account",
+                    title = stringResource(R.string.current_user_add_account),
                     onClick = {
                         onClose()
                         viewModel.addAccount()
@@ -246,8 +250,8 @@ private fun AccountRow(
     onClick: () -> Unit,
 ) {
     SheetRow(
-        title = account.displayName ?: account.username ?: "Account",
-        subtitle = if (current) "Current account" else account.username?.let { "@$it" },
+        title = account.displayName ?: account.username ?: stringResource(R.string.current_user_account_fallback),
+        subtitle = if (current) stringResource(R.string.current_user_current_account) else account.username?.let { "@$it" },
         selected = current,
         onClick = onClick,
         leading = {
@@ -273,20 +277,20 @@ private fun CustomStatusDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Custom status") },
+        title = { Text(stringResource(R.string.current_user_custom_status_title)) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(128) },
-                placeholder = { Text("What's happening?") },
+                placeholder = { Text(stringResource(R.string.current_user_custom_status_hint)) },
                 singleLine = true,
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text) }) { Text("Save") }
+            TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }

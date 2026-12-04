@@ -100,6 +100,8 @@
     <string name="profile_since_server">This server: %1$s</string>
     <string name="status_idle">Idle</string>
     <string name="status_dnd">Do Not Disturb</string>
+    <string name="status_online">Online</string>
+    <string name="status_invisible">Invisible</string>
     <string name="friends_title">Friends</string>
     <string name="friends_tab_online">Online</string>
     <string name="friends_tab_all">All</string>
@@ -332,4 +334,14 @@
     <string name="search_has_poll">Poll</string>
     <string name="search_date_clear">Clear</string>
     <string name="search_date_ok">OK</string>
+    <string name="current_user_status">Status</string>
+    <string name="current_user_accounts">Accounts</string>
+    <string name="current_user_custom_status_edit">Edit custom status</string>
+    <string name="current_user_custom_status_clear">Clear custom status</string>
+    <string name="current_user_custom_status_title">Custom status</string>
+    <string name="current_user_custom_status_hint">What\'s happening?</string>
+    <string name="current_user_add_account">Add an account</string>
+    <string name="current_user_account_fallback">Account</string>
+    <string name="current_user_current_account">Current account</string>
+    <string name="action_save">Save</string>
 </resources>

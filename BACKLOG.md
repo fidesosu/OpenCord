@@ -196,4 +196,4 @@ Done: STATUS.md, unused DomainGuildMember / DomainActivityButton / ApiActivityBu
 | P1 | **Room migrations** | Make sure `CacheDatabase`/`AccountDatabase` have explicit migrations (or destructive for the cache only), so updates never crash on start. |
 | P1 | **CI** | A GitHub Actions workflow that builds the release, runs lint and unit tests on each push, and attaches a signed APK to tags. |
 | P2 | Crash/ANR reporting beyond the local crash log (opt-in, self-hosted or just "share log" → GitHub issue template) | |
-| P2 | Translations: hook new strings into Crowdin regularly, and remove unused keys | Hardcoded English left: the custom status dialog in `CurrentUserSheet.kt` ("Custom status", "What's happening?", "Save", "Cancel"). |
+| P2 | Translations: hook new strings into Crowdin regularly, and remove unused keys | The status sheet (`CurrentUserSheet.kt`) and its custom status dialog are now string resources. |
