@@ -53,6 +53,9 @@ interface GuildSettingsStore {
 
     suspend fun setSuppressEveryone(guildId: Long, suppress: Boolean)
     suspend fun setSuppressRoles(guildId: Long, suppress: Boolean)
+
+    /** Forgets the current account's settings, for switching accounts */
+    fun clear()
 }
 
 class GuildSettingsStoreImpl(
@@ -65,6 +68,11 @@ class GuildSettingsStoreImpl(
     private val defaults = java.util.concurrent.ConcurrentHashMap<Long, Level>()
 
     override fun guildDefault(guildId: Long) = defaults[guildId] ?: Level.Mentions
+
+    override fun clear() {
+        defaults.clear()
+        _settings.value = emptyMap()
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

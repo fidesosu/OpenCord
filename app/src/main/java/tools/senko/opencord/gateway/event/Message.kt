@@ -1,6 +1,7 @@
 package tools.senko.opencord.gateway.event
 
 import tools.senko.opencord.gateway.dto.MessageAckData
+import tools.senko.opencord.gateway.dto.MessageDeleteBulkData
 import tools.senko.opencord.gateway.dto.MessageDeleteData
 import tools.senko.opencord.rest.models.message.ApiMessage
 import tools.senko.opencord.rest.models.message.ApiMessagePartial
@@ -15,6 +16,10 @@ data class MessageUpdateEvent(
 
 data class MessageDeleteEvent(
     val data: MessageDeleteData,
+) : Event
+
+data class MessageDeleteBulkEvent(
+    val data: MessageDeleteBulkData,
 ) : Event
 
 data class MessageAckEvent(

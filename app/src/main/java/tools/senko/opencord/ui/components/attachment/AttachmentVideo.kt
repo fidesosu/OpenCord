@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -15,7 +16,9 @@ import androidx.media3.ui.PlayerView
 @Composable
 fun AttachmentVideo(
     url: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Plays silently on a loop without controls, like Discord's GIFs that are videos (gifv) */
+    loopAsGif: Boolean = false,
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(context) {
@@ -24,6 +27,11 @@ fun AttachmentVideo(
     }
     DisposableEffect(exoPlayer) {
         exoPlayer.setMediaItem(MediaItem.fromUri(url))
+        if (loopAsGif) {
+            exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+            exoPlayer.volume = 0f
+            exoPlayer.playWhenReady = true
+        }
         exoPlayer.prepare()
         onDispose {
             exoPlayer.release()
@@ -39,6 +47,7 @@ fun AttachmentVideo(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                 )
+                useController = !loopAsGif
                 setShowNextButton(false)
                 setShowPreviousButton(false)
                 controllerShowTimeoutMs = 2000

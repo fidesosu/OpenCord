@@ -25,6 +25,19 @@ class ChatNavigator {
         _pending.value = Request(guildId, channelId, messageId)
     }
 
+    /** A server to show in the drawer (its channel list), e.g. a mutual server in a profile */
+    private val _showGuild = MutableStateFlow<Long?>(null)
+    val showGuild: StateFlow<Long?> = _showGuild.asStateFlow()
+
+    fun showGuild(guildId: Long) {
+        _showGuild.value = guildId
+    }
+
+    /** The home screen took the request */
+    fun consumeShowGuild(guildId: Long) {
+        _showGuild.compareAndSet(guildId, null)
+    }
+
     /** An invite link that was opened, shown in a dialog over the app */
     private val _invite = MutableStateFlow<String?>(null)
     val invite: StateFlow<String?> = _invite.asStateFlow()

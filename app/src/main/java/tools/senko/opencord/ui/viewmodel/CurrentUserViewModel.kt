@@ -2,6 +2,7 @@ package tools.senko.opencord.ui.viewmodel
 
 import kotlinx.coroutines.NonCancellable
 
+import tools.senko.opencord.rest.models.user.ApiProfileBadge
 import tools.senko.opencord.db.entity.EntityAccount
 
 import tools.senko.opencord.manager.AccountSwitcher
@@ -36,6 +37,11 @@ import kotlin.time.Clock
 import tools.senko.opencord.manager.ToastManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import tools.senko.opencord.domain.emoji.DomainEmoji
+import tools.senko.opencord.rest.service.DiscordApiService
+import tools.senko.opencord.rest.service.DiscordCdnServiceImpl
 
 @Stable
 class CurrentUserViewModel(
@@ -45,11 +51,12 @@ class CurrentUserViewModel(
     private val userSettingsStore: UserSettingsStore,
     private val accountManager: AccountManager,
     private val accountSwitcher: AccountSwitcher,
+    private val api: DiscordApiService,
     private val toasts: ToastManager,
 ) : ViewModel() {
 
     /** Status changes go through REST and the gateway; failing shouldn't take the app down */
-    private fun launchStatusUpdate(block: suspend CoroutineScope.() -> Unit) {
+    private fun launchStatusUpdate(onFailure: () -> Unit = {}, block: suspend CoroutineScope.() -> Unit) {
         viewModelScope.launch {
             try {
                 block()
@@ -57,19 +64,25 @@ class CurrentUserViewModel(
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
+                onFailure()
                 toasts.showToast(R.string.status_error_update)
             }
         }
     }
+
     sealed interface State {
         object Loading : State
         object Loaded : State
+
+        /** Discord refused the connection, so the account won't load (see [DiscordGateway.State.Rejected]) */
         object Error : State
     }
 
     var state by mutableStateOf<State>(State.Loading)
         private set
 
+    var userId by mutableStateOf(0L)
+        private set
     var avatarUrl by mutableStateOf("")
         private set
     var username by mutableStateOf("")
@@ -79,9 +92,24 @@ class CurrentUserViewModel(
 
     var userStatus by mutableStateOf<DomainUserStatus?>(null)
         private set
+
+    /** The custom status, or null once it has expired */
     var userCustomStatus by mutableStateOf<DomainCustomStatus?>(null)
         private set
     var isStreaming by mutableStateOf(false)
+        private set
+
+    // From the profile, loaded when the sheet opens
+    var bannerUrl by mutableStateOf<String?>(null)
+        private set
+
+    /** RGB */
+    var accentColor by mutableStateOf<Int?>(null)
+        private set
+    var pronouns by mutableStateOf<String?>(null)
+        private set
+
+    var badges by mutableStateOf<List<ApiProfileBadge>>(emptyList())
         private set
 
     /** The accounts that can be switched to (the current one included) */
@@ -91,9 +119,38 @@ class CurrentUserViewModel(
     val currentToken: String?
         get() = accountManager.currentAccountToken
 
-    fun loadAccounts() {
+    /** The emoji of the custom status, to show beside its text */
+    val customStatusEmoji: DomainEmoji?
+        get() = userCustomStatus?.emoji()
+
+    /** Loads what the sheet shows beyond the bottom bar: the accounts and the profile */
+    fun loadSheet() {
         viewModelScope.launch {
             accounts = accountSwitcher.getAccounts()
+        }
+        loadProfile()
+    }
+
+    private var profileJob: Job? = null
+
+    private fun loadProfile() {
+        val id = userId.takeIf { it != 0L } ?: return
+        if (profileJob?.isActive == true) return
+
+        profileJob = viewModelScope.launch {
+            try {
+                val response = api.getUserProfile(id, null)
+                val profile = response.profile
+                badges = response.badges
+                bannerUrl = profile?.banner?.let { DiscordCdnServiceImpl.getUserBannerUrl(id, it) }
+                accentColor = profile?.accentColor
+                pronouns = profile?.pronouns?.takeIf { it.isNotBlank() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The header falls back to the accent color; not worth interrupting for
+                e.printStackTrace()
+            }
         }
     }
 
@@ -107,35 +164,34 @@ class CurrentUserViewModel(
     }
 
     fun setStatus(status: DomainUserStatus) {
+        val previous = userStatus
+        if (status == previous) return
         userStatus = status
-        launchStatusUpdate {
+
+        launchStatusUpdate(onFailure = { userStatus = previous }) {
+            // The settings are what Discord keeps; the presence is what others see right now
+            userSettingsStore.updateUserSettings(
+                DomainUserSettingsPartial(
+                    status = Partial.Value(status),
+                ),
+            )
 
             gateway.updatePresence(
                 UpdatePresence(
                     status = status.value,
                     afk = null,
                     since = Clock.System.now().toEpochMilliseconds(),
-                    activities = sessionStore.getActivities()?.mapNotNull { it.toApi() } ?: return@launchStatusUpdate,
-                ),
-            )
-
-            userSettingsStore.updateUserSettings(
-                DomainUserSettingsPartial(
-                    status = Partial.Value(status),
+                    activities = sessionStore.getActivities().orEmpty().mapNotNull { it.toApi() },
                 ),
             )
         }
     }
 
     fun setCustomStatus(status: DomainCustomStatus?) {
-        launchStatusUpdate {
-            val currentStatus = sessionStore.getCurrentSession()?.status
-                ?: return@launchStatusUpdate
-            val currentActivities = sessionStore.getActivities()
-                ?.filter { it !is DomainActivityCustom }
-                ?.toMutableList()
-                ?: return@launchStatusUpdate
+        val previous = userCustomStatus
+        userCustomStatus = status
 
+        launchStatusUpdate(onFailure = { userCustomStatus = previous }) {
             userSettingsStore.updateUserSettings(
                 DomainUserSettingsPartial(
                     customStatus = Partial.Value(status),
@@ -143,52 +199,89 @@ class CurrentUserViewModel(
             )
 
             val currentMillis = Clock.System.now().toEpochMilliseconds()
+            val activities = sessionStore.getActivities().orEmpty()
+                .filter { it !is DomainActivityCustom }
+                .toMutableList()
 
             if (status != null) {
-                currentActivities += DomainActivityCustom(
+                activities += DomainActivityCustom(
                     name = "Custom Status",
                     status = status.text,
                     createdAt = currentMillis,
-                    emoji = when {
-                        status.emojiId != null && status.emojiName != null -> DomainGuildEmoji(
-                            id = status.emojiId,
-                            name = status.emojiName,
-                            animated = false, // TODO: where can i get this from
-                        )
-                        status.emojiName != null -> DomainUnicodeEmoji(
-                            emoji = status.emojiName,
-                        )
-                        else -> null
-                    },
+                    emoji = status.emoji(),
                 )
             }
 
             gateway.updatePresence(
                 UpdatePresence(
-                    status = currentStatus,
+                    status = (userStatus ?: DomainUserStatus.Online).value,
                     since = currentMillis,
                     afk = null,
-                    activities = currentActivities.mapNotNull { it.toApi() },
+                    activities = activities.mapNotNull { it.toApi() },
                 ),
             )
         }
     }
 
+    private var expiryJob: Job? = null
+
+    /** Shows [status] until it expires; Discord doesn't always say when that happens */
+    private fun showCustomStatus(status: DomainCustomStatus?) {
+        expiryJob?.cancel()
+        val expiresAt = status?.expiresAt
+        if (expiresAt != null && expiresAt <= Clock.System.now()) {
+            userCustomStatus = null
+            return
+        }
+        userCustomStatus = status
+        if (expiresAt != null) {
+            expiryJob = viewModelScope.launch {
+                delay(expiresAt - Clock.System.now())
+                userCustomStatus = null
+            }
+        }
+    }
+
     init {
         currentUserStore.observeCurrentUser().collectIn(viewModelScope) { user ->
+            val changed = user.id != userId
+            userId = user.id
             avatarUrl = user.avatarUrl
             username = user.displayName
             discriminator = user.formattedDiscriminator
             state = State.Loaded
+            // The banner and accent may have changed with the profile
+            if (changed) {
+                bannerUrl = null
+                accentColor = null
+                pronouns = null
+            }
         }
 
         userSettingsStore.observeUserSettings().collectIn(viewModelScope) { event ->
             userStatus = event.status
-            userCustomStatus = event.customStatus
+            showCustomStatus(event.customStatus)
         }
 
         sessionStore.observeActivities().collectIn(viewModelScope) { event ->
             isStreaming = event.any { it is DomainActivityStreaming }
         }
+
+        gateway.state.collectIn(viewModelScope) { gatewayState ->
+            if (gatewayState is DiscordGateway.State.Rejected && state == State.Loading) {
+                state = State.Error
+            }
+        }
     }
+}
+
+/** The emoji a custom status shows, if it has one */
+fun DomainCustomStatus.emoji(): DomainEmoji? = when {
+    emojiId != null -> DomainGuildEmoji(
+        id = emojiId,
+        name = emojiName,
+        animated = false, // Discord doesn't say in the custom status
+    )
+    emojiName != null -> DomainUnicodeEmoji(emoji = emojiName)
+    else -> null
 }

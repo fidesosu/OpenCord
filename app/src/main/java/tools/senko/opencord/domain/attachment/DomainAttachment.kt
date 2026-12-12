@@ -12,6 +12,12 @@ interface DomainAttachment {
     val url: String
     val proxyUrl: String
     val type: String?
+    /** Discord's attachment flags, e.g. [tools.senko.opencord.rest.models.ATTACHMENT_FLAG_EXPLICIT] */
+    val flags: Int
+
+    /** Discord's scan flagged this as explicit media */
+    val isExplicit: Boolean
+        get() = flags and tools.senko.opencord.rest.models.ATTACHMENT_FLAG_EXPLICIT != 0
 }
 
 fun ApiAttachment.toDomain(): DomainAttachment {
@@ -26,6 +32,7 @@ fun ApiAttachment.toDomain(): DomainAttachment {
             width = width ?: 100,
             height = height ?: 100,
             type = contentType,
+            flags = flags,
         )
         contentType?.startsWith("image/") == true -> DomainPictureAttachment(
             id = id.value,
@@ -36,6 +43,7 @@ fun ApiAttachment.toDomain(): DomainAttachment {
             width = width ?: 100,
             height = height ?: 100,
             type = contentType,
+            flags = flags,
         )
         else -> DomainFileAttachment(
             id = id.value,
@@ -44,6 +52,7 @@ fun ApiAttachment.toDomain(): DomainAttachment {
             url = url,
             proxyUrl = proxyUrl,
             type = contentType,
+            flags = flags,
         )
     }
 }
@@ -60,6 +69,7 @@ fun EntityAttachment.toDomain(): DomainAttachment {
             width = width ?: 100,
             height = height ?: 100,
             type = type,
+            flags = flags,
         )
         type?.startsWith("image/") == true -> DomainPictureAttachment(
             id = id,
@@ -70,6 +80,7 @@ fun EntityAttachment.toDomain(): DomainAttachment {
             width = width ?: 100,
             height = height ?: 100,
             type = type,
+            flags = flags,
         )
         else -> DomainFileAttachment(
             id = id,
@@ -78,6 +89,7 @@ fun EntityAttachment.toDomain(): DomainAttachment {
             url = url,
             proxyUrl = proxyUrl,
             type = type,
+            flags = flags,
         )
     }
 }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat -->
+    <string name="display_gif_badge">GIF</string>
+    <string name="display_explicit_cover">May contain explicit content. Tap to show.</string>
+    <string name="display_compact_edited">(edited)</string>
+
+    <!-- Settings -->
+    <string name="display_settings_title">Chat display</string>
+    <string name="display_settings_synced_note">The settings above are your Discord settings and change there too.</string>
+    <string name="display_settings_compact">Compact mode</string>
+    <string name="display_settings_compact_desc">Fit more messages on screen: no avatars, the time and name in front of the text</string>
+    <string name="display_settings_gif_autoplay">Play GIFs automatically</string>
+    <string name="display_settings_gif_autoplay_desc">Otherwise a GIF plays when you tap it</string>
+    <string name="display_settings_animate_emoji">Animate emoji</string>
+    <string name="display_settings_animate_emoji_desc">Custom emoji in messages and reactions move</string>
+    <string name="display_settings_render_embeds">Show link previews</string>
+    <string name="display_settings_render_embeds_desc">Embeds for links posted in chat</string>
+    <string name="display_settings_inline_embed_media">Show media from links</string>
+    <string name="display_settings_inline_embed_media_desc">Pictures and videos in link previews</string>
+    <string name="display_settings_inline_attachment_media">Show uploaded media</string>
+    <string name="display_settings_inline_attachment_media_desc">Otherwise pictures and videos posted in chat show as files</string>
+    <string name="display_settings_render_reactions">Show reactions</string>
+    <string name="display_settings_render_reactions_desc">The emoji reactions under messages</string>
+    <string name="display_settings_show_media_links">Show links above media embeds</string>
+    <string name="display_settings_show_media_links_desc">Keep the link of a message that\'s only a link to a picture or GIF</string>
+    <string name="display_settings_data_saver">Data saver</string>
+    <string name="display_settings_data_saver_desc">Smaller pictures, and GIFs only play when tapped</string>
+    <string name="display_settings_data_saver_off">Off</string>
+    <string name="display_settings_data_saver_mobile">Mobile data</string>
+    <string name="display_settings_data_saver_always">Always</string>
+    <string name="display_settings_data_saver_active">Saving data right now</string>
+    <string name="display_settings_explicit_filter">Explicit media filter</string>
+    <string name="display_settings_explicit_filter_off">Off: nothing is blurred</string>
+    <string name="display_settings_explicit_filter_non_friends">Blur flagged media in DMs from people who aren\'t friends, and in servers</string>
+    <string name="display_settings_explicit_filter_all">Blur flagged media in all DMs and in servers</string>
+    <string name="display_settings_explicit_filter_note">Change it in Discord\'s Privacy &amp; Safety settings.</string>
+    <string name="display_settings_update_failed">Couldn\'t change the setting on Discord</string>
+</resources>

@@ -40,6 +40,12 @@ interface RelationshipStore {
     /** user id -> relationship */
     val relationships: StateFlow<Map<Long, DomainRelationship>>
 
+    /** Whether this session's READY came, so empty [relationships] really means none */
+    val loaded: StateFlow<Boolean>
+
+    /** Forgets the current account's friends, for switching accounts */
+    fun clear()
+
     /** Accepts an incoming request, or sends one */
     suspend fun addFriend(userId: Long)
 
@@ -59,6 +65,14 @@ class RelationshipStoreImpl(
     private val _relationships = MutableStateFlow<Map<Long, DomainRelationship>>(emptyMap())
     override val relationships = _relationships.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+    override val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    override fun clear() {
+        _relationships.value = emptyMap()
+        _loaded.value = false
+    }
+
     override suspend fun addFriend(userId: Long) = api.putRelationship(userId, type = null)
     override suspend fun sendRequest(username: String) = api.sendFriendRequest(username)
     override suspend fun remove(userId: Long) = api.deleteRelationship(userId)
@@ -75,6 +89,7 @@ class RelationshipStoreImpl(
                 MentionNames.putUser(domainUser.id, domainUser.displayName)
                 domainUser.id to DomainRelationship(domainUser, type, relationship.nickname)
             }.toMap()
+            _loaded.value = true
         }
 
         gateway.onEvent<RelationshipAddEvent> { event ->

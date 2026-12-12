@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_notifications_closed">While the app is closed</string>
+    <string name="settings_notifications_mode_off">Don\'t notify</string>
+    <string name="settings_notifications_mode_off_desc">Only while the app is open</string>
+    <string name="settings_notifications_mode_live">Stay connected</string>
+    <string name="settings_notifications_mode_live_desc">Right away, like the app is open. Keeps a connection to Discord and shows an ongoing notification; uses the most battery.</string>
+    <string name="settings_notifications_mode_periodic">Check periodically</string>
+    <string name="settings_notifications_mode_periodic_desc">About every 15 minutes, for DMs and mentions only. Saves battery; the phone may check less often.</string>
+
+    <string name="settings_notifications_level">Notify about</string>
+    <string name="settings_notifications_level_everything">Everything</string>
+    <string name="settings_notifications_level_everything_desc">DMs, and what each server\'s notification settings ask for</string>
+    <string name="settings_notifications_level_mentions">Mentions and DMs</string>
+    <string name="settings_notifications_level_mentions_desc">Even in servers set to all messages</string>
+    <string name="settings_notifications_level_dms">DMs only</string>
+    <string name="settings_notifications_level_dms_desc">No server messages, not even mentions</string>
+
+    <string name="settings_notifications_battery">Battery optimisation is on</string>
+    <string name="settings_notifications_battery_desc">Your phone may stop notifications while the app is closed. Allow the app to run in the background to keep them coming.</string>
+    <string name="settings_notifications_battery_allow">Allow</string>
+    <string name="settings_notifications_battery_dialog_title">Keep notifications coming?</string>
+    <string name="settings_notifications_battery_dialog_text">To save battery, your phone may stop the app in the background, and notifications with it. You can let it run in the background in the next step.</string>
+    <string name="settings_notifications_battery_dialog_later">Not now</string>
+</resources>

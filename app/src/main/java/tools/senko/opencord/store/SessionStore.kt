@@ -22,6 +22,9 @@ interface SessionStore {
     fun getActivities(): List<DomainActivity>?
     fun getCurrentSession(): SessionData?
 
+    /** This connection's gateway session, which interactions are sent with */
+    val sessionId: String?
+
     /** Forgets the current account's data, for switching accounts */
     fun clear()
 }
@@ -48,6 +51,7 @@ class SessionStoreImpl(
     override fun observeActivities() = activityEvents
     override fun getActivities() = _activities
     override fun getCurrentSession() = _currentSession
+    override val sessionId: String? get() = _sessionId
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun clear() {

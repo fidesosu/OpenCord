@@ -1,6 +1,7 @@
 package tools.senko.opencord.domain.message
 
 import tools.senko.opencord.rest.models.message.ApiMessageExtras
+import tools.senko.opencord.rest.models.message.ApiMessageFlags
 import androidx.compose.runtime.Immutable
 import com.github.materiiapps.partial.Partialize
 import tools.senko.opencord.domain.attachment.DomainAttachment
@@ -34,7 +35,7 @@ data class DomainMessageRegular(
     val mentions: List<DomainUser>,
     /** Ids of the roles mentioned with <@&id> */
     val mentionRoles: List<Long> = emptyList(),
-    /** A forward, stickers or a poll, when the message has them */
+    /** A forward, stickers, a poll or components, when the message has them */
     val extras: ApiMessageExtras? = null,
 ) : DomainMessage, KoinComponent {
     override val contentRendered by lazy {
@@ -52,6 +53,17 @@ data class DomainMessageRegular(
     val forward: DomainForward? by lazy { extras?.forward }
     val stickers: List<DomainSticker> by lazy { extras?.domainStickers.orEmpty() }
     val poll: DomainPoll? by lazy { extras?.domainPoll }
+    val components: List<DomainComponent> by lazy { extras?.domainComponents.orEmpty() }
+    val interaction: DomainInteractionInfo? by lazy { extras?.domainInteraction }
+
+    /** A bot's answer only this user can see; it isn't stored by Discord */
+    val isEphemeral: Boolean get() = extras?.hasFlag(ApiMessageFlags.EPHEMERAL) == true
+
+    /** A bot's deferred answer that it's still working on */
+    val isLoading: Boolean get() = extras?.hasFlag(ApiMessageFlags.LOADING) == true
+
+    /** The bot to send interactions with this message's components to */
+    val applicationId: Long? get() = extras?.applicationId?.value ?: author.id.takeIf { author.bot }
 
     /** Rendered like the message's own text, for a forward */
     val forwardRendered by lazy {

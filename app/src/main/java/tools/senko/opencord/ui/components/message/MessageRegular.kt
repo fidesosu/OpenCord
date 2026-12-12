@@ -35,7 +35,14 @@ fun MessageRegular(
     content: (@Composable () -> Unit)? = null,
     attachments: (@Composable () -> Unit)? = null,
     embeds: (@Composable () -> Unit)? = null,
+    /** A bot's buttons, selects and layout components, and the ephemeral note */
+    components: (@Composable () -> Unit)? = null,
     reactions: (@Composable () -> Unit)? = null,
+    /**
+     * Discord's compact mode: no avatar column, and [content] starts with the time and name
+     * itself (see [rememberCompactHeader]); [avatar] and [author] are ignored
+     */
+    compact: Boolean = false,
 ) {
     // Discord's mention yellow: a tint behind the message and a bar on its left edge
     val mentionColor = MentionHighlight
@@ -61,6 +68,19 @@ fun MessageRegular(
                 drawRect(highlight)
             },
     ) {
+        if (compact) {
+            MessageCompactBody(
+                topMerged = topMerged,
+                bottomMerged = bottomMerged,
+                reply = reply,
+                content = content,
+                attachments = attachments,
+                embeds = embeds,
+                components = components,
+                reactions = reactions,
+            )
+            return@Box
+        }
         Column(
             modifier = Modifier
                 .wrapContentHeight()
@@ -135,6 +155,11 @@ fun MessageRegular(
                             embeds()
                         }
                     }
+                    if (components != null) {
+                        Column(modifier = Modifier.fillMaxWidth(0.95f)) {
+                            components()
+                        }
+                    }
                     if (reactions != null) {
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
@@ -149,5 +174,88 @@ fun MessageRegular(
         }
     }
 }
+
+/** The compact layout: everything in one column, the reply and the extras indented slightly */
+@Composable
+private fun MessageCompactBody(
+    topMerged: Boolean,
+    bottomMerged: Boolean,
+    reply: (@Composable () -> Unit)?,
+    content: (@Composable () -> Unit)?,
+    attachments: (@Composable () -> Unit)?,
+    embeds: (@Composable () -> Unit)?,
+    components: (@Composable () -> Unit)?,
+    reactions: (@Composable () -> Unit)?,
+) {
+    Column(
+        modifier = Modifier
+            .wrapContentHeight()
+            .padding(
+                start = 12.dp,
+                top = if (!topMerged) 4.dp else 1.dp,
+                end = 8.dp,
+                bottom = if (!bottomMerged) 4.dp else 1.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (reply != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                MessageReplyBranch(
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .width(16.dp)
+                        .fillMaxHeight(0.5f),
+                )
+                reply()
+            }
+        }
+        if (content != null) {
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                content()
+            }
+        }
+        // Media and the like start under the text, past the time
+        val extrasModifier = Modifier.padding(start = CompactExtrasIndent)
+        if (attachments != null) {
+            Column(
+                modifier = extrasModifier.fillMaxWidth(0.9f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                attachments()
+            }
+        }
+        if (embeds != null) {
+            Column(
+                modifier = extrasModifier.fillMaxWidth(0.9f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                embeds()
+            }
+        }
+        if (components != null) {
+            Column(modifier = extrasModifier.fillMaxWidth(0.95f)) {
+                components()
+            }
+        }
+        if (reactions != null) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = extrasModifier,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                reactions()
+            }
+        }
+    }
+}
+
+private val CompactExtrasIndent = 16.dp
 
 private val MentionHighlight = Color(0xFFF0B232)

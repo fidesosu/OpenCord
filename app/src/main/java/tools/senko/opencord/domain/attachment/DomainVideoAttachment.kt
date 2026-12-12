@@ -12,4 +12,5 @@ data class DomainVideoAttachment(
     override val type: String,
     val width: Int,
     val height: Int,
+    override val flags: Int = 0,
 ) : DomainAttachment

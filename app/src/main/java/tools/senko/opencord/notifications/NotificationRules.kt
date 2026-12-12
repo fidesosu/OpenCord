@@ -1,6 +1,9 @@
 package tools.senko.opencord.notifications
 
+import kotlinx.serialization.Serializable
+
 /** A guild's (or the DMs') notification settings, from READY's user_guild_settings */
+@Serializable
 data class GuildNotificationSettings(
     val muted: Boolean = false,
     /** When a timed mute ends (epoch millis); null mutes until turned back on */
@@ -16,6 +19,7 @@ data class GuildNotificationSettings(
     fun isMuted(now: Long) = muted && (muteEndsAt == null || muteEndsAt > now)
 }
 
+@Serializable
 data class ChannelNotificationSettings(
     val muted: Boolean = false,
     val muteEndsAt: Long? = null,
@@ -49,6 +53,8 @@ object NotificationRules {
         guildDefault: GuildNotificationSettings.Level,
         /** The channel the user is looking at right now, if any */
         viewingChannelId: Long?,
+        /** The app's own cap on top of Discord's settings */
+        level: NotificationLevel = NotificationLevel.Everything,
         now: Long = System.currentTimeMillis(),
     ): Boolean {
         if (message.authorId == myUserId) return false
@@ -59,13 +65,16 @@ object NotificationRules {
 
         // DMs always notify unless muted
         if (message.guildId == null) return true
+        if (level == NotificationLevel.DmsOnly) return false
 
-        val level = path.firstNotNullOfOrNull { settings?.channels?.get(it)?.level } ?: settings?.level ?: guildDefault
-        return when (level) {
+        val guildLevel = path.firstNotNullOfOrNull { settings?.channels?.get(it)?.level } ?: settings?.level ?: guildDefault
+        val byGuild = when (guildLevel) {
             GuildNotificationSettings.Level.All -> true
             GuildNotificationSettings.Level.Nothing -> false
             GuildNotificationSettings.Level.Mentions -> mentionsMe(message, myUserId, myRoleIds, settings)
         }
+        // The app's setting only ever narrows what the server's settings allow
+        return byGuild && (level == NotificationLevel.Everything || mentionsMe(message, myUserId, myRoleIds, settings))
     }
 
     /**

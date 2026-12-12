@@ -13,8 +13,12 @@ data class DomainPictureAttachment(
     override val type: String,
     val width: Int,
     val height: Int,
+    override val flags: Int = 0,
 ) : DomainAttachment {
     /** Resized by the media proxy for showing in a message; the media viewer uses [url] */
     val previewUrl: String
         get() = DiscordCdnServiceImpl.getMediaPreviewUrl(proxyUrl, width, height)
+
+    /** Like [previewUrl], at most [maxSide] pixels on its longest side (smaller when saving data) */
+    fun previewUrl(maxSide: Int): String = DiscordCdnServiceImpl.getMediaPreviewUrl(proxyUrl, width, height, maxSide)
 }

@@ -58,6 +58,12 @@ data class EntityEmbed(
 
     @ColumnInfo(name = "fields")
     val fields: List<ApiEmbedField>?,
+
+    @ColumnInfo(name = "type")
+    val type: String? = null,
+
+    @ColumnInfo(name = "flags", defaultValue = "0")
+    val flags: Int = 0,
 )
 
 fun ApiEmbed.toEntity(messageId: Long, embedIndex: Int): EntityEmbed {
@@ -76,5 +82,7 @@ fun ApiEmbed.toEntity(messageId: Long, embedIndex: Int): EntityEmbed {
         author = author,
         provider = provider,
         fields = fields,
+        type = type,
+        flags = flags,
     )
 }

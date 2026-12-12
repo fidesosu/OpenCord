@@ -9,6 +9,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ApiEmbed(
+    /** "rich", "image", "gifv", "video", "link"... */
+    @SerialName("type")
+    val type: String? = null,
+
+    /** [tools.senko.opencord.rest.models.MEDIA_FLAG_EXPLICIT] and others */
+    @SerialName("flags")
+    val flags: Int = 0,
+
     @SerialName("title")
     val title: String? = null,
 
@@ -48,6 +56,8 @@ data class ApiEmbed(
 
 fun DomainEmbed.toApi(): ApiEmbed {
     return ApiEmbed(
+        type = type,
+        flags = flags,
         title = title,
         description = description,
         url = url,

@@ -86,6 +86,11 @@ class EventDeserializationStrategy(
                     data = decoder.decodeSerializableValue(MessageDeleteData.serializer()),
                 )
             }
+            EventName.MessageDeleteBulk -> {
+                MessageDeleteBulkEvent(
+                    data = decoder.decodeSerializableValue(MessageDeleteBulkData.serializer()),
+                )
+            }
             EventName.MessageAck -> {
                 MessageAckEvent(
                     data = decoder.decodeSerializableValue(MessageAckData.serializer()),
@@ -176,6 +181,21 @@ class EventDeserializationStrategy(
             )
             EventName.UserGuildSettingsUpdate -> UserGuildSettingsUpdateEvent(
                 data = decoder.decodeSerializableValue(JsonElement.serializer()),
+            )
+            EventName.InteractionCreate, EventName.InteractionSuccess, EventName.InteractionFailure ->
+                InteractionStateEvent(
+                    data = decoder.decodeSerializableValue(InteractionStateData.serializer()),
+                    kind = when (eventName) {
+                        EventName.InteractionCreate -> InteractionStateEvent.Kind.Created
+                        EventName.InteractionSuccess -> InteractionStateEvent.Kind.Succeeded
+                        else -> InteractionStateEvent.Kind.Failed
+                    },
+                )
+            EventName.InteractionModalCreate -> InteractionModalCreateEvent(
+                data = decoder.decodeSerializableValue(InteractionModalData.serializer()),
+            )
+            EventName.ApplicationCommandAutocompleteResponse -> AutocompleteResponseEvent(
+                data = decoder.decodeSerializableValue(AutocompleteResponseData.serializer()),
             )
             else -> throw IllegalArgumentException("Unknown event $eventName")
         }

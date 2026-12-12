@@ -113,6 +113,8 @@ fun ChatInput(
         )
     }
 
+    viewModel.commandForm?.let { CommandSheet(it, viewModel) }
+
     Column(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(visible = viewModel.suggestions.isNotEmpty()) {
             SuggestionList(

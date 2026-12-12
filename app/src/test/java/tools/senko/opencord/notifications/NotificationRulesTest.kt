@@ -100,4 +100,26 @@ class NotificationRulesTest {
         assertTrue(NotificationRules.mentionsMe(message(users = listOf(me)), me, emptyList(), suppressed))
         assertTrue(NotificationRules.mentionsMe(message(guildId = null), me, emptyList(), null))
     }
+
+    @Test
+    fun appLevelNarrowsWhatTheServerAllows() {
+        val all = Level.All
+        val capped = { m: IncomingMessage, level: NotificationLevel ->
+            NotificationRules.shouldNotify(m, me, emptyList(), null, all, null, level)
+        }
+        // Everything: the server's "all messages" stands
+        assertTrue(capped(message(), NotificationLevel.Everything))
+        // Mentions and DMs: plain messages stop, mentions and DMs still come
+        assertFalse(capped(message(), NotificationLevel.MentionsAndDms))
+        assertTrue(capped(message(users = listOf(me)), NotificationLevel.MentionsAndDms))
+        assertTrue(capped(message(guildId = null), NotificationLevel.MentionsAndDms))
+        // DMs only: even a mention in a server stays quiet
+        assertFalse(capped(message(users = listOf(me)), NotificationLevel.DmsOnly))
+        assertTrue(capped(message(guildId = null), NotificationLevel.DmsOnly))
+        // Never more than the server allows: a server set to nothing stays quiet
+        val nothing = GuildNotificationSettings(level = Level.Nothing)
+        assertFalse(
+            NotificationRules.shouldNotify(message(users = listOf(me)), me, emptyList(), nothing, all, null, NotificationLevel.MentionsAndDms),
+        )
+    }
 }

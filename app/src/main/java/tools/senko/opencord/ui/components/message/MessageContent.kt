@@ -20,12 +20,25 @@ import tools.senko.opencord.ui.util.messageInlineContent
 fun MessageContent(
     text: AnnotatedString,
     modifier: Modifier = Modifier,
+    /** Put in front of the text, e.g. the compact layout's time and name */
+    prefix: AnnotatedString? = null,
+    /** Put after the text, e.g. the compact layout's edited mark */
+    suffix: AnnotatedString? = null,
 ) {
     // Spoilers stay covered until tapped; tapping one reveals all of them in the message
     var revealed by remember(text) { mutableStateOf(false) }
     val cover = MaterialTheme.colorScheme.onSurfaceVariant
-    val shown = remember(text, revealed, cover) {
-        if (revealed) text else text.coverSpoilers(cover) { revealed = true }
+    val shown = remember(text, revealed, cover, prefix, suffix) {
+        val body = if (revealed) text else text.coverSpoilers(cover) { revealed = true }
+        if (prefix == null && suffix == null) {
+            body
+        } else {
+            AnnotatedString.Builder().apply {
+                if (prefix != null) append(prefix)
+                append(body)
+                if (suffix != null) append(suffix)
+            }.toAnnotatedString()
+        }
     }
 
     Text(

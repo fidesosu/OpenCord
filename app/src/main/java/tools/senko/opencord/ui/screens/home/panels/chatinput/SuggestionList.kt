@@ -100,6 +100,38 @@ fun SuggestionList(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        is Suggestion.Command -> {
+                            val command = suggestion.command
+                            OCImage(
+                                url = command.applicationIconUrl,
+                                size = OCSize(64, 64),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(28.dp).clip(CircleShape),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = suggestion.display,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (command.description.isNotEmpty()) {
+                                    Text(
+                                        text = command.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = command.applicationName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                         is Suggestion.Emoji -> {
                             OCImage(
                                 url = suggestion.emoji.url,

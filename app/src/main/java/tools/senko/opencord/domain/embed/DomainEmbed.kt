@@ -23,7 +23,19 @@ data class DomainEmbed(
     val video: ApiEmbedMedia?,
     val provider: ApiEmbedProvider?,
     val fields: ImmutableList<ApiEmbedField>?,
+    /** "rich", "image", "gifv", "video", "link"... */
+    val type: String? = null,
+    val flags: Int = 0,
 ) {
+    /** A GIF that Discord turned into a looping video (Tenor, Giphy, uploaded GIF links) */
+    val isGifv: Boolean
+        get() = type == "gifv"
+
+    /** Discord's scan flagged the embed, or one of its pictures, as explicit media */
+    val isExplicit: Boolean
+        get() = (flags or (image?.flags ?: 0) or (thumbnail?.flags ?: 0) or (video?.flags ?: 0)) and
+            tools.senko.opencord.rest.models.MEDIA_FLAG_EXPLICIT != 0
+
     // Determines that this should be displayed like an attachment
     val isVideoOnlyEmbed: Boolean
         get() = video?.proxyUrl != null
@@ -65,6 +77,8 @@ fun ApiEmbed.toDomain(): DomainEmbed {
         video = video,
         provider = provider,
         fields = fields?.toUnsafeImmutableList(),
+        type = type,
+        flags = flags,
     )
 }
 
@@ -83,5 +97,7 @@ fun EntityEmbed.toDomain(): DomainEmbed {
         video = video,
         provider = provider,
         fields = fields?.toUnsafeImmutableList(),
+        type = type,
+        flags = flags,
     )
 }

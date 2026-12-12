@@ -134,6 +134,9 @@ fun PinsScreenLoaded(
                                         SpotifyEmbed(
                                             embedUrl = embed.spotifyEmbedUrl!!,
                                             isSpotifyTrack = embed.isSpotifyTrack,
+                                            title = embed.title,
+                                            description = embed.description,
+                                            coverUrl = embed.thumbnail?.thumbnailUrl(192),
                                         )
                                     } else {
                                         Embed(

@@ -63,11 +63,14 @@ class UserProfileViewModel(
     /** The user's roles in [guildId], highest first */
     var memberRoles by mutableStateOf<List<Role>>(emptyList())
         private set
-    var mutualGuildNames by mutableStateOf<List<String>>(emptyList())
+    data class MutualGuild(val id: Long, val name: String, val iconUrl: String?)
+
+    var mutualGuilds by mutableStateOf<List<MutualGuild>>(emptyList())
         private set
 
     /** Set once a DM was opened; the sheet closes and the app goes to the chat */
-    var openedDm by mutableStateOf(false)
+    /** Went somewhere else (a DM, a server), so the sheet closes */
+    var navigatedAway by mutableStateOf(false)
         private set
 
     val bannerUrl: String?
@@ -87,7 +90,9 @@ class UserProfileViewModel(
                     .mapNotNull { guildRoles[it.value] }
                     .sortedByDescending { it.position }
                     .map { Role(it.name, it.color) }
-                mutualGuildNames = profile.mutualGuilds.orEmpty().mapNotNull { guilds.fetchGuild(it.id.value)?.name }
+                mutualGuilds = profile.mutualGuilds.orEmpty().mapNotNull { mutual ->
+                    guilds.fetchGuild(mutual.id.value)?.let { MutualGuild(it.id, it.name, it.iconUrl) }
+                }
                 state = State.Loaded(profile)
             } catch (e: CancellationException) {
                 throw e
@@ -103,13 +108,18 @@ class UserProfileViewModel(
             try {
                 val dm = api.openDm(userId)
                 navigator.open(ChatNavigator.DIRECT_MESSAGES, dm.id.value)
-                openedDm = true
+                navigatedAway = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 toasts.showToast(R.string.profile_error)
             }
         }
+    }
+
+    fun openGuild(guildId: Long) {
+        navigator.showGuild(guildId)
+        navigatedAway = true
     }
 
     fun addFriend() = relationshipAction(R.string.profile_request_sent) { relationships.addFriend(userId) }

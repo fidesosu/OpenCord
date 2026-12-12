@@ -97,7 +97,11 @@ fun FriendsScreen(
             }
 
             val shown = viewModel.shown
-            if (shown.isEmpty()) {
+            if (shown.isEmpty() && !viewModel.loaded) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(R.string.friends_empty),

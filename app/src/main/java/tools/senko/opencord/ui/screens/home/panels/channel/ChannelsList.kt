@@ -34,6 +34,7 @@ fun ChannelsList(
 ) {
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
+    val developerMode = tools.senko.opencord.ui.util.rememberDeveloperMode()
     var menuFor by remember { mutableStateOf<ChannelsViewModel.ChannelItemData?>(null) }
     var inviteTo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val notificationMenu = rememberNotificationMenu()
@@ -56,15 +57,18 @@ fun ChannelsList(
                         inviteTo = channel.id to channel.name
                     }
                 } else null,
-            ) + notificationMenu.menuActions(channel.guildId, channel.id, channel.name) + listOf(
+            ) + notificationMenu.menuActions(channel.guildId, channel.id, channel.name) + listOfNotNull(
                 SheetAction(stringResource(R.string.channel_action_copy_link), R.drawable.ic_link) {
                     clipboard.setLink("https://discord.com/channels/${channel.guildId}/${channel.id}")
                     toasts.showToast(R.string.toast_copied_link)
                 },
-                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
-                    clipboard.setText(channel.id.toString())
-                    toasts.showToast(R.string.toast_copied_id)
-                },
+                // IDs are for developers: only with Discord's developer mode on, like the official app
+                if (developerMode) {
+                    SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                        clipboard.setText(channel.id.toString())
+                        toasts.showToast(R.string.toast_copied_id)
+                    }
+                } else null,
             ),
         )
     }

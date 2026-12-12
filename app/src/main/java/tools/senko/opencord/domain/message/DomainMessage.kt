@@ -54,6 +54,19 @@ interface DomainMessage {
     val isDeletable: Boolean
 }
 
+/**
+ * Parses the markdown and formats the time now, off the main thread, instead of during the
+ * first composition of the message (they're lazy, so this only does the work once)
+ */
+fun DomainMessage.prerender() {
+    contentRendered
+    formattedTimestamp
+    if (this is DomainMessageRegular) {
+        forwardRendered
+        referencedMessage?.prerender()
+    }
+}
+
 val DomainMessage.url: String
     get() = "${BuildConfig.URL_API}/${guildId ?: "@me"}/$channelId/$id"
 
@@ -231,9 +244,15 @@ fun EntityMessage.toDomain(
     }
 }
 
-/** An update carries the optional parts only when they changed (polls getting their results) */
+/**
+ * An update carries the optional parts only when they changed (polls getting their results,
+ * a bot editing its buttons). Updates are full messages in practice, so the parts it lacks are gone.
+ */
 private fun ApiMessagePartial.partialExtras(): Partial<ApiMessageExtras?> {
-    val present = listOf(messageReference, messageSnapshots, stickerItems, poll).any { it is Partial.Value }
+    val present = listOf(
+        messageReference, messageSnapshots, stickerItems, poll,
+        components, flags, applicationId, interactionMetadata,
+    ).any { it is Partial.Value }
     if (!present) return missing()
     return partial(
         ApiMessageExtras(
@@ -241,6 +260,10 @@ private fun ApiMessagePartial.partialExtras(): Partial<ApiMessageExtras?> {
             snapshots = messageSnapshots.getOrNull().orEmpty(),
             stickers = stickerItems.getOrNull().orEmpty(),
             poll = poll.getOrNull(),
+            components = components.getOrNull().orEmpty(),
+            flags = flags.getOrNull() ?: 0,
+            applicationId = applicationId.getOrNull(),
+            interaction = interactionMetadata.getOrNull() ?: interaction.getOrNull(),
         ).takeUnless { it.isEmpty },
     )
 }

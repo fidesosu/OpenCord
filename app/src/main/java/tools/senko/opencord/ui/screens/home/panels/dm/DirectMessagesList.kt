@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.screens.home.panels.dm
 
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
 import tools.senko.opencord.store.DomainPresence
 import tools.senko.opencord.ui.components.indicator.StatusBadge
 import tools.senko.opencord.ui.screens.profile.activityText
@@ -7,12 +10,14 @@ import tools.senko.opencord.ui.components.indicator.MentionCountBadge
 import tools.senko.opencord.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,7 @@ fun DirectMessagesList(
 ) {
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
+    val developerMode = tools.senko.opencord.ui.util.rememberDeveloperMode()
     var menuFor by remember { mutableStateOf<DomainPrivateChannel?>(null) }
     val notificationMenu = rememberNotificationMenu()
     notificationMenu.Sheets()
@@ -55,11 +61,14 @@ fun DirectMessagesList(
                 SheetAction(stringResource(R.string.channel_action_mark_read), R.drawable.ic_mark_unread) {
                     viewModel.markRead(channel)
                 },
-            ) + notificationMenu.menuActions(null, channel.id, channel.name) + listOf(
-                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
-                    clipboard.setText(channel.id.toString())
-                    toasts.showToast(R.string.toast_copied_id)
-                },
+            ) + notificationMenu.menuActions(null, channel.id, channel.name) + listOfNotNull(
+                // IDs are for developers: only with Discord's developer mode on, like the official app
+                if (developerMode) {
+                    SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                        clipboard.setText(channel.id.toString())
+                        toasts.showToast(R.string.toast_copied_id)
+                    }
+                } else null,
                 SheetAction(
                     label = stringResource(if (channel.isGroup) R.string.dm_action_leave_group else R.string.dm_action_close),
                     icon = if (channel.isGroup) R.drawable.ic_leave else R.drawable.ic_cancel,
@@ -90,7 +99,11 @@ fun DirectMessagesList(
                     )
                 }
 
-                if (viewModel.channels.isEmpty()) {
+                if (viewModel.channels.isEmpty() && !viewModel.loaded) {
+                    items(PLACEHOLDER_ROWS, key = { "placeholder$it" }) {
+                        DirectMessagePlaceholder(modifier = Modifier.padding(horizontal = 8.dp))
+                    }
+                } else if (viewModel.channels.isEmpty()) {
                     item(key = "empty") {
                         Text(
                             text = stringResource(R.string.dms_empty),
@@ -102,12 +115,17 @@ fun DirectMessagesList(
                 }
 
                 items(viewModel.channels, key = { it.id }) { channel ->
+                    // The maps behind these change with anyone's presence or any read state; the
+                    // row only redraws when its own answer does
+                    val unread by remember(channel) { derivedStateOf { viewModel.isUnread(channel) } }
+                    val mentionCount by remember(channel) { derivedStateOf { viewModel.mentionCount(channel) } }
+                    val presence by remember(channel) { derivedStateOf { viewModel.presenceOf(channel) } }
                     DirectMessageItem(
                         channel = channel,
                         selected = channel.id == viewModel.selectedChannelId,
-                        unread = viewModel.isUnread(channel),
-                        mentionCount = viewModel.mentionCount(channel),
-                        presence = viewModel.presenceOf(channel),
+                        unread = unread,
+                        mentionCount = mentionCount,
+                        presence = presence,
                         onClick = {
                             viewModel.selectChannel(channel.id)
                             onChannelSelect()
@@ -210,5 +228,38 @@ private fun DirectMessageItem(
                 MentionCountBadge(mentionCount = mentionCount)
             }
         }
+    }
+}
+
+private const val PLACEHOLDER_ROWS = 8
+
+/** A row's shape while the DMs load: an avatar and a name, shimmering */
+@Composable
+private fun DirectMessagePlaceholder(modifier: Modifier = Modifier) {
+    val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
+    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    // Names of different lengths, so it reads as a list rather than a pattern
+    val nameFraction = remember { listOf(0.35f, 0.5f, 0.6f, 0.45f).random() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .shimmer(shimmer)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth(nameFraction)
+                .height(14.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(color),
+        )
     }
 }

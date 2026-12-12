@@ -1,5 +1,7 @@
 package tools.senko.opencord.ui.screens.home.panels.member
 
+import androidx.compose.ui.res.stringResource
+import tools.senko.opencord.R
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,7 @@ fun MembersList(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No members to show",
+                    text = stringResource(R.string.members_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

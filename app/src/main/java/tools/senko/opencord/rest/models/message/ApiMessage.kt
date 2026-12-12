@@ -83,6 +83,24 @@ data class ApiMessage(
     @SerialName("poll")
     val poll: ApiPoll? = null,
 
+    @SerialName("components")
+    val components: List<ApiComponent>? = null,
+
+    /** See [ApiMessageFlags] */
+    @SerialName("flags")
+    val flags: Int? = null,
+
+    /** The bot that sent it, for interaction responses (their author can be a webhook) */
+    @SerialName("application_id")
+    val applicationId: ApiSnowflake? = null,
+
+    @SerialName("interaction_metadata")
+    val interactionMetadata: ApiInteractionMetadata? = null,
+
+    /** The older form of [interactionMetadata], still sent alongside it */
+    @SerialName("interaction")
+    val interaction: ApiInteractionMetadata? = null,
+
     // Only present on messages sent by self from gateway
     @SerialName("nonce")
     val nonce: String? = null,
@@ -109,6 +127,10 @@ fun DomainMessage.toApi(): ApiMessage {
             messageSnapshots = extras?.snapshots,
             stickerItems = extras?.stickers,
             poll = extras?.poll,
+            components = extras?.components,
+            flags = extras?.flags,
+            applicationId = extras?.applicationId,
+            interactionMetadata = extras?.interaction,
         )
         is DomainMessageSystem -> ApiMessage(
             id = ApiSnowflake(id),
@@ -165,4 +187,8 @@ val ApiMessage.extras: ApiMessageExtras?
         snapshots = messageSnapshots.orEmpty(),
         stickers = stickerItems.orEmpty(),
         poll = poll,
+        components = components.orEmpty(),
+        flags = flags ?: 0,
+        applicationId = applicationId,
+        interaction = interactionMetadata ?: interaction,
     ).takeUnless { it.isEmpty }

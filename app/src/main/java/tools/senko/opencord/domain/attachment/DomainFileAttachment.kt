@@ -10,4 +10,5 @@ data class DomainFileAttachment(
     override val url: String,
     override val proxyUrl: String,
     override val type: String?,
+    override val flags: Int = 0,
 ) : DomainAttachment

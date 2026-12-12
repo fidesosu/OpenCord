@@ -36,6 +36,7 @@ fun GuildsList(
 ) {
     val clipboard: ClipboardManager = koinInject()
     val toasts: ToastManager = koinInject()
+    val developerMode = tools.senko.opencord.ui.util.rememberDeveloperMode()
     var menuFor by remember { mutableStateOf<GuildsViewModel.GuildItem.Guild?>(null) }
     var inviteTo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var leaving by remember { mutableStateOf<Pair<Long, String>?>(null) }
@@ -79,15 +80,18 @@ fun GuildsList(
                         inviteTo = it to guild.name
                     }
                 },
-            ) + notificationMenu.menuActions(guild.id, null, guild.name) + listOf(
+            ) + notificationMenu.menuActions(guild.id, null, guild.name) + listOfNotNull(
                 SheetAction(stringResource(R.string.channel_action_copy_link), R.drawable.ic_link) {
                     clipboard.setLink("https://discord.com/channels/${guild.id}")
                     toasts.showToast(R.string.toast_copied_link)
                 },
-                SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
-                    clipboard.setText(guild.id.toString())
-                    toasts.showToast(R.string.toast_copied_id)
-                },
+                // IDs are for developers: only with Discord's developer mode on, like the official app
+                if (developerMode) {
+                    SheetAction(stringResource(R.string.channel_action_copy_id), R.drawable.ic_file_copy) {
+                        clipboard.setText(guild.id.toString())
+                        toasts.showToast(R.string.toast_copied_id)
+                    }
+                } else null,
                 SheetAction(stringResource(R.string.guild_action_leave), R.drawable.ic_leave, destructive = true) {
                     leaving = guild.id to guild.name
                 },

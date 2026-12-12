@@ -96,8 +96,17 @@ class PermissionStoreImpl(
     private val _version = MutableStateFlow(0)
     override val version: StateFlow<Int> = _version.asStateFlow()
 
+    // Worked out once per change: unread badges and the channel list ask on every message,
+    // and the answers only differ after something below changed
+    private val permissionCache = mutableMapOf<Long, Long>()
+    private val visibleCache = mutableMapOf<Long, List<PermissionStore.VisibleChannel>>()
+
     private inline fun change(block: () -> Unit) {
-        synchronized(lock) { block() }
+        synchronized(lock) {
+            block()
+            permissionCache.clear()
+            visibleCache.clear()
+        }
         _version.update { it + 1 }
     }
 
@@ -115,6 +124,7 @@ class PermissionStoreImpl(
     }
 
     override fun channelPermissions(channelId: Long): Long? = synchronized(lock) {
+        permissionCache[channelId]?.let { return it }
         val guildId = channelGuild[channelId] ?: return null
         val guild = guilds[guildId] ?: return null
         val channel = guild.channels[channelId] ?: return null
@@ -122,7 +132,7 @@ class PermissionStoreImpl(
         val source = if (ApiChannelType.isThread(channel.type)) {
             channel.parentId?.let { guild.channels[it] } ?: return null
         } else channel
-        computePermissions(guildId, guild, source)
+        computePermissions(guildId, guild, source).also { permissionCache[channelId] = it }
     }
 
     override fun channelPath(channelId: Long): List<Long> = synchronized(lock) {
@@ -137,13 +147,14 @@ class PermissionStoreImpl(
     }
 
     override fun visibleChannels(guildId: Long): List<PermissionStore.VisibleChannel> = synchronized(lock) {
+        visibleCache[guildId]?.let { return it }
         val guild = guilds[guildId] ?: return emptyList()
         guild.channels.mapNotNull { (id, channel) ->
             if (ApiChannelType.isThread(channel.type)) return@mapNotNull null
             val permissions = computePermissions(guildId, guild, channel)
             if (permissions and VIEW_CHANNEL == 0L) return@mapNotNull null
             PermissionStore.VisibleChannel(id, channel.type, channel.parentId)
-        }
+        }.also { visibleCache[guildId] = it }
     }
 
     private fun computePermissions(guildId: Long, guild: GuildData, channel: ChannelData): Long =

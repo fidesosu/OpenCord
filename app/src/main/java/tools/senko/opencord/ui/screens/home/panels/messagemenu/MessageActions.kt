@@ -35,6 +35,8 @@ class MessageActionTarget(
     val canPin: Boolean,
     /** A thread can be started on the message (guild text channel, with permission) */
     val canCreateThread: Boolean = false,
+    /** Discord's developer mode is on, for actions like "Copy ID" */
+    val developerMode: Boolean = false,
     /** The menu's own operations (reply, copy, ...) for the built-in actions */
     internal val menu: MessageMenuViewModel,
 )
@@ -116,7 +118,13 @@ class MessageActionRegistry {
             MessageAction("copy_link", R.string.message_action_copy_link, R.drawable.ic_link) { it.menu.onCopyLink() }
         )
         register(
-            MessageAction("copy_id", R.string.message_action_copy_id, R.drawable.ic_file_copy) { it.menu.onCopyId() }
+            MessageAction(
+                key = "copy_id",
+                label = R.string.message_action_copy_id,
+                icon = R.drawable.ic_file_copy,
+                // Like Discord: IDs are for developers, so only with developer mode on
+                isVisible = { it.developerMode },
+            ) { it.menu.onCopyId() }
         )
         register(
             MessageAction(

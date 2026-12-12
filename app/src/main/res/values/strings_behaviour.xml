@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_send_typing">Show when I\'m typing</string>
+    <string name="settings_send_typing_desc">Others see \"… is typing\" while you write a message</string>
+    <string name="settings_auto_mark_read">Mark channels read automatically</string>
+    <string name="settings_auto_mark_read_desc">Reading the newest messages marks a channel read. When off, use \"Mark as read\" on a channel, server or DM</string>
+
+    <string name="settings_messages">Messages</string>
+    <string name="settings_quick_reactions">Quick reactions</string>
+    <string name="settings_quick_reactions_frequent">Frequently used</string>
+    <string name="settings_quick_reactions_custom">Custom</string>
+    <string name="settings_quick_reactions_frequent_desc">The emoji you use most, at the top of a message\'s menu</string>
+    <string name="settings_quick_reactions_custom_desc">Tap a slot to pick its emoji; long-press to empty it. With none picked, the most used ones show</string>
+    <string name="settings_quick_reactions_clear">Remove</string>
+    <string name="settings_convert_emoticons">Convert emoticons</string>
+    <string name="settings_convert_emoticons_desc">Typed emoticons like :) become emoji when sent. Synced with Discord</string>
+    <string name="settings_developer_mode">Developer mode</string>
+    <string name="settings_developer_mode_desc">Adds \"Copy ID\" to messages, channels, servers and profiles. Synced with Discord</string>
+    <string name="settings_behaviour_sync_failed">Couldn\'t change the setting on Discord</string>
+</resources>

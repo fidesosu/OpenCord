@@ -34,6 +34,10 @@ class FriendsViewModel(
     var presences by mutableStateOf<Map<Long, DomainPresence>>(emptyMap())
         private set
 
+    /** False until the gateway sent the friends list */
+    var loaded by mutableStateOf(relationshipStore.loaded.value)
+        private set
+
     val shown: List<DomainRelationship>
         get() {
             val all = relationships.values
@@ -100,6 +104,7 @@ class FriendsViewModel(
     }
 
     init {
+        relationshipStore.loaded.collectIn(viewModelScope) { loaded = it }
         relationshipStore.relationships.collectIn(viewModelScope) { relationships = it }
         presenceStore.presences.collectIn(viewModelScope) { presences = it }
     }

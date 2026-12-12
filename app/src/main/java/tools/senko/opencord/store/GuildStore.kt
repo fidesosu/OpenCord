@@ -60,11 +60,23 @@ class GuildStoreImpl(
         gateway.onEvent<ReadyEvent> { event ->
             val guilds = event.data.guilds.map { it.toEntity() }
 
+            // Servers left or kicked from while disconnected aren't in READY at all
+            val current = guilds.mapTo(HashSet()) { it.id }
+            val gone = cache.guilds().getGuilds().map { it.id }.filter { it !in current }
+            for (guildId in gone) {
+                events.emit(GuildEvent.Delete(guildId))
+            }
+
             for (guild in guilds) {
                 events.emit(GuildEvent.Add(guild.toDomain()))
             }
 
             cache.guilds().replaceAllGuilds(guilds)
+            if (gone.isNotEmpty()) {
+                cache.runInTransaction {
+                    for (guildId in gone) cache.channels().deleteChannelsByGuild(guildId)
+                }
+            }
         }
 
         gateway.onEvent<GuildCreateEvent> {

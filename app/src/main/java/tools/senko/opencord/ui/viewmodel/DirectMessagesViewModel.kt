@@ -78,6 +78,10 @@ class DirectMessagesViewModel(
     var channels by mutableStateOf(privateChannelStore.channels.value)
         private set
 
+    /** False until the gateway sent the DMs; the list shows placeholders meanwhile */
+    var loaded by mutableStateOf(privateChannelStore.loaded.value)
+        private set
+
     /** The open DM, if the open channel is one */
     var selectedChannelId by mutableStateOf(0L)
         private set
@@ -94,6 +98,7 @@ class DirectMessagesViewModel(
         privateChannelStore.channels.collectIn(viewModelScope) {
             channels = it
         }
+        privateChannelStore.loaded.collectIn(viewModelScope) { loaded = it }
 
         unreadStore.states.collectIn(viewModelScope) { readStates = it }
         presenceStore.presences.collectIn(viewModelScope) { presences = it }

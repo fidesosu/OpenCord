@@ -25,6 +25,7 @@ enum class EventName(val eventName: String) {
     MessageCreate("MESSAGE_CREATE"),
     MessageUpdate("MESSAGE_UPDATE"),
     MessageDelete("MESSAGE_DELETE"),
+    MessageDeleteBulk("MESSAGE_DELETE_BULK"),
     MessageAck("MESSAGE_ACK"),
     MessageReactionAdd("MESSAGE_REACTION_ADD"),
     MessageReactionRemove("MESSAGE_REACTION_REMOVE"),
@@ -49,7 +50,12 @@ enum class EventName(val eventName: String) {
     RelationshipAdd("RELATIONSHIP_ADD"),
     RelationshipRemove("RELATIONSHIP_REMOVE"),
     RelationshipUpdate("RELATIONSHIP_UPDATE"),
-    UserGuildSettingsUpdate("USER_GUILD_SETTINGS_UPDATE");
+    UserGuildSettingsUpdate("USER_GUILD_SETTINGS_UPDATE"),
+    InteractionCreate("INTERACTION_CREATE"),
+    InteractionSuccess("INTERACTION_SUCCESS"),
+    InteractionFailure("INTERACTION_FAILURE"),
+    InteractionModalCreate("INTERACTION_MODAL_CREATE"),
+    ApplicationCommandAutocompleteResponse("APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE");
     // PRESENCE_UPDATE and USER_SETTINGS_PROTO_UPDATE aren't handled yet; leaving them out
     // maps them to Unknown, which is skipped before decoding
 

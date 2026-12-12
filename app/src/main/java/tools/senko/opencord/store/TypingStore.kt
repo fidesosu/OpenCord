@@ -22,6 +22,9 @@ import tools.senko.opencord.gateway.onEvent
 interface TypingStore {
     /** Display names of the users typing in [channelId], oldest first; never the current user */
     fun observeTyping(channelId: Long): Flow<List<String>>
+
+    /** Forgets who was typing, for switching accounts */
+    fun clear()
 }
 
 class TypingStoreImpl(
@@ -46,6 +49,15 @@ class TypingStoreImpl(
             val remaining = channels[channelId].orEmpty().filter { it.userId != userId }
             if (remaining.isEmpty()) channels - channelId else channels + (channelId to remaining)
         }
+    }
+
+    override fun clear() {
+        synchronized(expiryJobs) {
+            expiryJobs.values.forEach { it.cancel() }
+            expiryJobs.clear()
+        }
+        typing.value = emptyMap()
+        myUserId = null
     }
 
     init {
@@ -78,6 +90,8 @@ class TypingStoreImpl(
                 expiryJobs[key] = scope.launch {
                     delay(TYPING_TIMEOUT_MS)
                     remove(channelId, userId)
+                    // A newer one would have cancelled this job, so the entry is still this one
+                    synchronized(expiryJobs) { expiryJobs.remove(key) }
                 }
             }
         }

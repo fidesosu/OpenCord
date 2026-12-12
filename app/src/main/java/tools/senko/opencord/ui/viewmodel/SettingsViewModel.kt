@@ -14,6 +14,10 @@ import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.manager.AccountSwitcher
 import tools.senko.opencord.manager.AppIcon
 import tools.senko.opencord.manager.AppIconManager
+import tools.senko.opencord.notifications.BackgroundMode
+import tools.senko.opencord.notifications.BackgroundNotifications
+import tools.senko.opencord.notifications.NotificationLevel
+import tools.senko.opencord.notifications.NotificationSettings
 import tools.senko.opencord.rest.service.DiscordApiService
 import tools.senko.opencord.store.CurrentUserStore
 import tools.senko.opencord.util.Logger
@@ -32,14 +36,25 @@ class SettingsViewModel(
 ) : ViewModel() {
     val notifications = notificationPrefs.settings
 
-    fun setNotificationsEnabled(enabled: Boolean) {
-        notificationPrefs.update { it.copy(enabled = enabled) }
-        if (!enabled) setBackgroundConnection(false)
+    fun setNotificationsEnabled(enabled: Boolean) = updateNotifications { it.copy(enabled = enabled) }
+
+    fun setBackgroundMode(mode: BackgroundMode) = updateNotifications { it.copy(background = mode) }
+
+    fun setNotificationLevel(level: NotificationLevel) = updateNotifications { it.copy(level = level) }
+
+    private fun updateNotifications(transform: (NotificationSettings) -> NotificationSettings) {
+        notificationPrefs.update(transform)
+        BackgroundNotifications.apply(context, notificationPrefs.settings.value)
+        refreshBatteryRestricted()
     }
 
-    fun setBackgroundConnection(enabled: Boolean) {
-        notificationPrefs.update { it.copy(background = enabled) }
-        tools.senko.opencord.notifications.NotificationService.sync(context, enabled)
+    /** The system may stop background notifications (shown as a warning while they're on) */
+    var batteryRestricted by mutableStateOf(BackgroundNotifications.isBatteryRestricted(context))
+        private set
+
+    /** Checked again when the screen comes back, as the user may have changed it in the system settings */
+    fun refreshBatteryRestricted() {
+        batteryRestricted = BackgroundNotifications.isBatteryRestricted(context)
     }
 
     val appearance = appearanceManager.settings

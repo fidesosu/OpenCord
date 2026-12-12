@@ -30,8 +30,16 @@ data class ApiAttachment(
     val height: Int? = null,
 
     @SerialName("content_type")
-    val contentType: String? = null
+    val contentType: String? = null,
+
+    /** [ATTACHMENT_FLAG_EXPLICIT] and others */
+    @SerialName("flags")
+    val flags: Int = 0,
 )
+
+/** Discord flagged the media as explicit (attachments, embeds and embed media alike) */
+const val MEDIA_FLAG_EXPLICIT = 1 shl 4
+const val ATTACHMENT_FLAG_EXPLICIT = MEDIA_FLAG_EXPLICIT
 
 fun DomainAttachment.toApi(): ApiAttachment {
     return when (this) {
@@ -44,6 +52,7 @@ fun DomainAttachment.toApi(): ApiAttachment {
             width = width,
             height = height,
             contentType = type,
+            flags = flags,
         )
         is DomainPictureAttachment -> ApiAttachment(
             id = ApiSnowflake(id),
@@ -54,6 +63,7 @@ fun DomainAttachment.toApi(): ApiAttachment {
             width = width,
             height = height,
             contentType = type,
+            flags = flags,
         )
         else -> ApiAttachment(
             id = ApiSnowflake(id),
@@ -64,6 +74,7 @@ fun DomainAttachment.toApi(): ApiAttachment {
             width = null,
             height = null,
             contentType = type,
+            flags = flags,
         )
     }
 }

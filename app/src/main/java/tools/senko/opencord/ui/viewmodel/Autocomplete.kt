@@ -2,6 +2,7 @@ package tools.senko.opencord.ui.viewmodel
 
 import androidx.compose.runtime.Immutable
 import tools.senko.opencord.domain.channel.DomainChannel
+import tools.senko.opencord.domain.command.DomainCommand
 import tools.senko.opencord.domain.emoji.DomainGuildEmoji
 import tools.senko.opencord.domain.user.DomainUser
 
@@ -41,6 +42,13 @@ sealed interface Suggestion {
         override val display get() = ":${alias ?: emoji.name}:"
         override val raw get() = "<${if (emoji.animated) "a" else ""}:${emoji.name}:${emoji.id}>"
     }
+
+    /** A slash command: picking one opens its options instead of inserting text */
+    data class Command(val command: DomainCommand) : Suggestion {
+        override val key get() = "/${command.applicationId}/${command.name}"
+        override val display get() = "/${command.name}"
+        override val raw get() = ""
+    }
 }
 
 /** The word being typed at the end of the input, when it's a mention or emoji trigger */
@@ -52,6 +60,19 @@ object Autocomplete {
     /** @everyone and @here, when what's typed after the @ could be one of them */
     fun massMentions(text: String): List<Suggestion> =
         MASS_MENTIONS.filter { it.startsWith(text, ignoreCase = true) }.map { Suggestion.MassMention(it) }
+
+    /**
+     * What's typed after a "/" that starts the message, when it could still be a command
+     * name (with subcommands, so spaces are allowed), or null
+     */
+    fun commandQuery(textBeforeCursor: String): String? {
+        if (!textBeforeCursor.startsWith("/")) return null
+        val query = textBeforeCursor.substring(1)
+        if ('\n' in query || query.length > MAX_COMMAND_QUERY || query.startsWith(" ")) return null
+        return query
+    }
+
+    private const val MAX_COMMAND_QUERY = 64
 
     private val TOKEN = Regex("""(?:^|\s)([@#:])([^\s@#:<>]{0,32})$""")
 

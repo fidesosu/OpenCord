@@ -1,5 +1,6 @@
 package tools.senko.opencord.ui.viewmodel
 
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
@@ -226,6 +227,16 @@ class GuildsViewModel(
     }
 
     init {
+        // The server list follows a channel opened from elsewhere (a mention, a link, a
+        // notification); DMs select the DM list. Only changes count, so browsing stays put on start
+        openChannel.drop(1).collectIn(viewModelScope) { open ->
+            when {
+                open.guildId == DIRECT_MESSAGES_ID -> if (!directMessagesSelected) selectDirectMessages()
+                open.guildId > 0L && (directMessagesSelected || persistentGuildId != open.guildId) ->
+                    selectGuild(open.guildId)
+            }
+        }
+
         viewModelScope.launch {
             val guilds = guildStore.fetchGuilds() // TODO: don't do anything w/o cache (keep Loading state)
             // The gateway may have added some already while the cache was read; a guild listed

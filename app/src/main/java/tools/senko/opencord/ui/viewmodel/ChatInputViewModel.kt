@@ -45,6 +45,16 @@ import tools.senko.opencord.domain.permissions.DomainPermission
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import tools.senko.opencord.util.collectIn
 import tools.senko.opencord.util.throttle
+import tools.senko.opencord.store.InteractionStore
+import tools.senko.opencord.store.RoleStore
+import tools.senko.opencord.domain.command.Commands
+import tools.senko.opencord.domain.command.DomainCommand
+import tools.senko.opencord.domain.command.DomainCommandOption
+import tools.senko.opencord.rest.body.CommandOptions
+import tools.senko.opencord.rest.body.MessageAttachmentBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 @Stable
 class ChatInputViewModel(
@@ -62,7 +72,14 @@ class ChatInputViewModel(
     private val gateway: DiscordGateway,
     private val frecency: EmojiFrecency,
     private val permissionStore: PermissionStore,
+    private val interactions: InteractionStore,
+    private val roleStore: RoleStore,
+    private val behaviourPrefs: tools.senko.opencord.manager.BehaviourPrefs,
+    userSettingsStore: tools.senko.opencord.store.UserSettingsStore,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** Discord's "Automatically convert emoticons" (":)" becomes an emoji when sent) */
+    private var convertEmoticons = false
+
     /** Attach Files in the open channel: without it the attach button is hidden and pasted images ignored */
     var canAttachFiles by mutableStateOf(true)
         private set
@@ -74,12 +91,16 @@ class ChatInputViewModel(
     /** Mention @everyone, @here and All Roles: only then are @everyone and @here suggested */
     private var canMentionEveryone = false
 
+    /** Use Application Commands: only then does "/" list commands */
+    private var canUseCommands = true
+
     private fun updatePermissions() {
         val channelId = openChannel.value.channelId
         canAttachFiles = permissionStore.can(channelId, DomainPermission.ATTACH_FILES)
         canUseExternalEmoji = permissionStore.can(channelId, DomainPermission.USE_EXTERNAL_EMOJIS)
         canMentionEveryone = openChannel.value.guildId > 0 &&
             permissionStore.can(channelId, DomainPermission.MENTION_EVERYONE)
+        canUseCommands = permissionStore.can(channelId, DomainPermission.USE_APPLICATION_COMMANDS)
     }
 
     /** What can be put in place of the @name, #channel or :emoji: being typed */
@@ -107,6 +128,13 @@ class ChatInputViewModel(
     }
 
     fun pickSuggestion(suggestion: Suggestion) {
+        if (suggestion is Suggestion.Command) {
+            // The "/name" typed so far makes way for the command's options
+            setPendingMessage("")
+            cursorRequest = 0
+            commandForm = suggestion.command
+            return
+        }
         val current = query ?: return
         val added = Autocomplete.register(picked, suggestion)
         if (suggestion is Suggestion.Emoji) frecency.record(suggestion.emoji)
@@ -117,6 +145,169 @@ class ChatInputViewModel(
         suggestions = emptyList()
         query = null
     }
+
+    /** The slash command whose options are being filled in */
+    var commandForm by mutableStateOf<DomainCommand?>(null)
+        private set
+
+    fun closeCommand() {
+        commandForm = null
+    }
+
+    /** The suggestions being looked up for the word at the cursor; a newer word replaces it */
+    private var suggestionJob: Job? = null
+
+    /** Commands by server (or DM channel), fetched once each while the chat is open */
+    private val commandIndex = mutableMapOf<Long, List<DomainCommand>>()
+
+    /** When loading a server's commands last failed, so typing "/" doesn't ask again on every key */
+    private val commandsFailedAt = mutableMapOf<Long, Long>()
+
+    private suspend fun loadCommands(guildId: Long?, channelId: Long): List<DomainCommand> {
+        val key = guildId ?: channelId
+        commandIndex[key]?.let { return it }
+        val failedAt = commandsFailedAt[key]
+        if (failedAt != null && System.currentTimeMillis() - failedAt < COMMANDS_RETRY_MS) return emptyList()
+        return try {
+            Commands.fromIndex(api.getApplicationCommandIndex(guildId, channelId)).also {
+                commandIndex[key] = it
+                commandsFailedAt.remove(key)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("ChatInput", "Failed to load commands", e)
+            commandsFailedAt[key] = System.currentTimeMillis()
+            toasts.showToast(R.string.composer_error_commands)
+            emptyList()
+        }
+    }
+
+    /** An option's filled-in value: typed or picked ([value]), or a file to upload */
+    sealed interface CommandValue {
+        data class Value(val value: JsonPrimitive) : CommandValue
+        data class File(val attachment: PendingAttachment) : CommandValue
+    }
+
+    /** Sends [command] with [values] by option name; false when it couldn't be sent */
+    suspend fun runCommand(command: DomainCommand, values: Map<String, CommandValue>): Boolean {
+        val open = openChannel.value
+        val guildId = open.guildId.takeIf { it > 0 }
+        return try {
+            val files = command.options.mapNotNull { (values[it.name] as? CommandValue.File)?.attachment }
+            val uploaded = if (files.isNotEmpty()) {
+                try {
+                    uploader.upload(open.channelId, files)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw UploadFailed(e)
+                }
+            } else emptyList()
+            val uploadedByFile = files.zip(uploaded).toMap()
+
+            val options = command.options.mapNotNull { option ->
+                val value = when (val v = values[option.name]) {
+                    is CommandValue.Value -> v.value
+                    is CommandValue.File -> JsonPrimitive(uploadedByFile.getValue(v.attachment).id)
+                    null -> return@mapNotNull null
+                }
+                CommandOptions.option(option.type.value, option.name, value)
+            }
+            val attachments = JsonArray(
+                uploaded.map { json.encodeToJsonElement(MessageAttachmentBody.serializer(), it) },
+            )
+            interactions.runCommand(
+                applicationId = command.applicationId,
+                guildId = guildId,
+                channelId = open.channelId,
+                command = command.raw,
+                options = CommandOptions.nest(command.path, options),
+                attachments = attachments,
+            ).also { if (it) commandForm = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("ChatInput", "Failed to run command", e)
+            toasts.showToast(if (e is UploadFailed) R.string.composer_error_upload else R.string.composer_error_command)
+            false
+        }
+    }
+
+    /** The bot's suggestions for [option] while [typed] is being typed, given the other options filled in */
+    suspend fun autocomplete(
+        command: DomainCommand,
+        option: DomainCommandOption,
+        typed: String,
+        values: Map<String, CommandValue>,
+    ): List<DomainCommandOption.Choice> {
+        val open = openChannel.value
+        val options = command.options.mapNotNull { other ->
+            if (other.name == option.name) {
+                CommandOptions.option(other.type.value, other.name, JsonPrimitive(typed), focused = true)
+            } else {
+                (values[other.name] as? CommandValue.Value)?.let { CommandOptions.option(other.type.value, other.name, it.value) }
+            }
+        }
+        return interactions.autocomplete(
+            applicationId = command.applicationId,
+            guildId = open.guildId.takeIf { it > 0 },
+            channelId = open.channelId,
+            command = command.raw,
+            options = CommandOptions.nest(command.path, options),
+        ).map { DomainCommandOption.Choice(it.name, it.value) }
+    }
+
+    /** Members (or DM recipients) matching [text], for user options */
+    fun commandUsers(text: String): List<Suggestion.User> {
+        val open = openChannel.value
+        val guildId = open.guildId.takeIf { it > 0 }
+        if (guildId != null && text.isNotEmpty()) {
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch {
+                delay(SEARCH_DELAY_MS)
+                runCatching { gateway.searchGuildMembers(guildId, text) }
+            }
+        }
+        return userSuggestions(text, guildId, open.channelId).filterIsInstance<Suggestion.User>().take(MAX_SUGGESTIONS)
+    }
+
+    /** Channels of the open server matching [text], of [types] when given */
+    suspend fun commandChannels(text: String, types: List<Int>): List<Suggestion.Channel> {
+        val guildId = openGuildId ?: return emptyList()
+        return channelSuggestions(text, guildId)
+            .filterIsInstance<Suggestion.Channel>()
+            .filter { types.isEmpty() || it.channel.discordType in types }
+            .take(MAX_SUGGESTIONS)
+    }
+
+    /** Roles of the open server matching [text], highest first */
+    fun commandRoles(text: String): List<Pair<Long, String>> {
+        val guildId = openGuildId ?: return emptyList()
+        val roles = roleStore.getRoles(guildId).values
+            .filter { it.id.value != guildId } // @everyone
+            .sortedByDescending { it.position }
+        return Autocomplete.rank(roles, text) { listOf(it.name) }
+            .take(MAX_SUGGESTIONS)
+            .map { it.id.value to it.name }
+    }
+
+    private val json = kotlinx.serialization.json.Json
+
+    /** A file picked for an attachment option */
+    suspend fun describeFile(uri: Uri): PendingAttachment? = uploader.describe(uri)
+
+    /** Discord's number for the kind of channel, as commands' channel_types use them */
+    private val tools.senko.opencord.domain.channel.DomainChannel.discordType: Int
+        get() = when (this) {
+            is DomainTextChannel -> 0
+            is DomainVoiceChannel -> if (isStage) 13 else 2
+            is tools.senko.opencord.domain.channel.DomainCategoryChannel -> 4
+            is DomainAnnouncementChannel -> 5
+            is DomainThreadChannel -> if (isPrivate) 12 else 11
+            is DomainForumChannel -> if (isMedia) 16 else 15
+            else -> -1
+        }
 
     /** The open channel's guild, null in DMs */
     val openGuildId: Long?
@@ -136,7 +327,19 @@ class ChatInputViewModel(
     }
 
     private fun updateSuggestions(text: String) {
-        val newQuery = Autocomplete.queryAt(text.substring(0, cursor.coerceIn(0, text.length)))
+        suggestionJob?.cancel()
+        val beforeCursor = text.substring(0, cursor.coerceIn(0, text.length))
+        val commandQuery = if (mode is ComposerMode.Normal && canUseCommands) Autocomplete.commandQuery(beforeCursor) else null
+        if (commandQuery != null) {
+            query = null
+            val open = openChannel.value
+            suggestionJob = viewModelScope.launch {
+                val commands = loadCommands(open.guildId.takeIf { it > 0 }, open.channelId)
+                suggestions = Commands.search(commands, commandQuery).take(MAX_SUGGESTIONS).map { Suggestion.Command(it) }
+            }
+            return
+        }
+        val newQuery = Autocomplete.queryAt(beforeCursor)
         query = newQuery
         if (newQuery == null) {
             suggestions = emptyList()
@@ -144,7 +347,7 @@ class ChatInputViewModel(
         }
         val open = openChannel.value
         val guildId = open.guildId.takeIf { it > 0 }
-        viewModelScope.launch {
+        suggestionJob = viewModelScope.launch {
             suggestions = when (newQuery.trigger) {
                 '@' -> {
                     val mass = if (canMentionEveryone) Autocomplete.massMentions(newQuery.text) else emptyList()
@@ -282,14 +485,17 @@ class ChatInputViewModel(
     }
 
     /** A message that failed to send goes back where it was typed, even if another channel is open now */
-    private fun restoreUnsent(channelId: Long, content: String) {
+    private fun restoreUnsent(channelId: Long, content: String, pickedInContent: Map<String, Suggestion>) {
         if (channelId == draftChannelId) {
-            if (pendingContent.isEmpty()) pendingContent = content
+            if (pendingContent.isEmpty()) {
+                pendingContent = content
+                picked.putAll(pickedInContent)
+            }
             return
         }
         val draft = drafts[channelId]
         if (draft == null || draft.text.isEmpty()) {
-            drafts[channelId] = Draft(content, draft?.attachments.orEmpty(), draft?.picked.orEmpty())
+            drafts[channelId] = Draft(content, draft?.attachments.orEmpty(), draft?.picked.orEmpty() + pickedInContent)
         }
     }
 
@@ -313,7 +519,7 @@ class ChatInputViewModel(
         pendingContent = content
         this.cursor = cursor
         updateSuggestions(content)
-        if (mode !is ComposerMode.Edit) startTyping()
+        if (mode !is ComposerMode.Edit && behaviourPrefs.settings.value.sendTyping) startTyping()
     }
 
     /** The cursor moved without the text changing: the word being completed may be another */
@@ -333,8 +539,13 @@ class ChatInputViewModel(
     }
 
     fun sendMessage() {
+        // As typed, to give back if sending fails
+        val typed = pendingContent
+        val typedPicks = picked.toMap()
         val content = Autocomplete.expand(pendingContent, picked.values)
+            .let { if (convertEmoticons) tools.senko.opencord.util.Emoticons.convert(it) else it }
         picked.clear()
+        suggestionJob?.cancel()
         suggestions = emptyList()
         val currentMode = mode
         val files = if (currentMode is ComposerMode.Edit) emptyList() else attachments.toList()
@@ -381,11 +592,12 @@ class ChatInputViewModel(
                     )
                 }
                 forgetSent(channelId, files)
-                if (currentMode !is ComposerMode.Normal) composer.setMode(ComposerMode.Normal)
+                // Unless another reply or edit was started while this one was on its way
+                if (currentMode !is ComposerMode.Normal && mode === currentMode) composer.setMode(ComposerMode.Normal)
             } catch (e: Exception) {
                 logger.warn("ChatInput", "Failed to send", e)
                 // Give the text back so it isn't lost; the files stay picked
-                restoreUnsent(channelId, content)
+                restoreUnsent(channelId, typed, typedPicks)
                 toasts.showToast(
                     when {
                         e is UploadFailed -> R.string.composer_error_upload
@@ -405,6 +617,9 @@ class ChatInputViewModel(
     }
 
     init {
+        userSettingsStore.observeUserSettings().collectIn(viewModelScope) {
+            convertEmoticons = it.convertEmoticons
+        }
         openChannel.collectIn(viewModelScope) {
             switchDraft(it.channelId)
             updatePermissions()
@@ -443,6 +658,9 @@ private class UploadFailed(cause: Throwable) : Exception(cause)
 
 private const val MAX_SUGGESTIONS = 8
 private const val SEARCH_DELAY_MS = 300L
+
+/** How long a failed command list is left alone before typing "/" asks Discord again */
+private const val COMMANDS_RETRY_MS = 30_000L
 
 /** Discord's limit on files per message */
 private const val MAX_ATTACHMENTS = 10

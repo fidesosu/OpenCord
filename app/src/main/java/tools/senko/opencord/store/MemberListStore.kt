@@ -1,7 +1,14 @@
 package tools.senko.opencord.store
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
@@ -85,13 +92,17 @@ class MemberListStoreImpl(
     private var guildId = 0L
     private var channelId = 0L
     private var ranges = listOf(0..99)
+    /** The subscription was ended while the app was in the background; renewed when it's back */
+    private var paused = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _state = MutableStateFlow<MemberListState?>(null)
     override val state = _state.asStateFlow()
 
     override suspend fun subscribe(guildId: Long, channelId: Long) {
         synchronized(lock) {
-            if (this.guildId == guildId && this.channelId == channelId) return
+            if (this.guildId == guildId && this.channelId == channelId && !paused) return
+            paused = false
             this.guildId = guildId
             this.channelId = channelId
             rows.clear()
@@ -105,7 +116,7 @@ class MemberListStoreImpl(
 
     override suspend fun ensureLoaded(index: Int) {
         val (guild, channel, newRanges) = synchronized(lock) {
-            if (guildId == 0L) return
+            if (guildId == 0L || paused) return
             // Like the official client: the first page plus the pages around what's visible
             val page = index / PAGE_SIZE
             val wanted = (listOf(0) + listOf(page, page + 1))
@@ -123,6 +134,7 @@ class MemberListStoreImpl(
         synchronized(lock) {
             guildId = 0L
             channelId = 0L
+            paused = false
             rows.clear()
             size = 0
             _state.value = null
@@ -245,7 +257,7 @@ class MemberListStoreImpl(
         // A new session forgets the subscription
         gateway.onEvent<ReadyEvent> {
             val (guild, channel, currentRanges) = synchronized(lock) {
-                if (guildId == 0L) return@onEvent
+                if (guildId == 0L || paused) return@onEvent
                 if (!AppVisibility.activityAlive) {
                     // Only the notification service is connected: a member list subscription
                     // would stream presence changes nobody sees. The next screen subscribes again.
@@ -260,9 +272,44 @@ class MemberListStoreImpl(
             }
             gateway.subscribeToMemberList(guild, channel, currentRanges)
         }
+
+        // Out of sight, the member list is a steady stream of presence and member updates for
+        // nothing (the background connection only needs messages), so it's ended after a short
+        // grace period that covers quick app switches, and asked for again on return
+        scope.launch {
+            AppVisibility.foreground.drop(1).collectLatest { foreground ->
+                if (foreground) resume() else {
+                    delay(BACKGROUND_GRACE_MS)
+                    pause()
+                }
+            }
+        }
+    }
+
+    private suspend fun pause() {
+        val guild = synchronized(lock) {
+            if (guildId == 0L || paused) return
+            paused = true
+            guildId
+        }
+        runCatching { gateway.unsubscribeFromGuild(guild) }
+            .onFailure { logger.error("MemberList", "Couldn't end the member list subscription", it) }
+    }
+
+    private suspend fun resume() {
+        val (guild, channel, currentRanges) = synchronized(lock) {
+            if (guildId == 0L || !paused) return
+            paused = false
+            // What happened meanwhile wasn't received: start over from a fresh SYNC
+            rows.clear()
+            Triple(guildId, channelId, ranges)
+        }
+        runCatching { gateway.subscribeToMemberList(guild, channel, currentRanges) }
+            .onFailure { logger.error("MemberList", "Couldn't renew the member list subscription", it) }
     }
 
     private companion object {
         const val PAGE_SIZE = 100
+        const val BACKGROUND_GRACE_MS = 30_000L
     }
 }

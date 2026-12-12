@@ -14,6 +14,12 @@ import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.store.ChannelStore
+import tools.senko.opencord.store.GuildSettingsStore
+import tools.senko.opencord.store.InteractionStore
+import tools.senko.opencord.store.MessageStore
+import tools.senko.opencord.store.TypingStore
+import tools.senko.opencord.store.RelationshipStore
+import tools.senko.opencord.store.PresenceStore
 import tools.senko.opencord.store.CurrentUserStore
 import tools.senko.opencord.store.MemberListStore
 import tools.senko.opencord.store.PrivateChannelStore
@@ -60,7 +66,14 @@ class AccountSwitcherImpl(
     private val sessionStore: SessionStore,
     private val channelStore: ChannelStore,
     private val privateChannelStore: PrivateChannelStore,
+    private val messageStore: MessageStore,
+    private val interactionStore: InteractionStore,
+    private val typingStore: TypingStore,
+    private val guildSettingsStore: GuildSettingsStore,
+    private val relationshipStore: RelationshipStore,
+    private val presenceStore: PresenceStore,
     private val activityManager: ActivityManager,
+    private val notificationPrefs: tools.senko.opencord.notifications.NotificationPrefs,
 ) : AccountSwitcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -124,6 +137,14 @@ class AccountSwitcherImpl(
             sessionStore.clear()
             channelStore.clear()
             privateChannelStore.clear()
+            messageStore.clear()
+            interactionStore.clear()
+            typingStore.clear()
+            guildSettingsStore.clear()
+            relationshipStore.clear()
+            presenceStore.clear()
+            // The periodic check would otherwise use the previous account's user and saved point
+            notificationPrefs.clearAccountState()
         }
 
         activityManager.startActivity(if (token != null) AppActivity::class else LoginActivity::class)

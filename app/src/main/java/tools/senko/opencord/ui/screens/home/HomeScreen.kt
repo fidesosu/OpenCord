@@ -29,6 +29,9 @@ import tools.senko.opencord.ui.viewmodel.ChatViewModel
 import tools.senko.opencord.ui.viewmodel.DirectMessagesViewModel
 import tools.senko.opencord.ui.viewmodel.MembersViewModel
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import org.koin.compose.koinInject
+import tools.senko.opencord.store.ChatNavigator
 import tools.senko.opencord.ui.screens.home.panels.dm.DirectMessagesList
 import tools.senko.opencord.ui.viewmodel.CurrentUserViewModel
 import tools.senko.opencord.ui.viewmodel.GuildsViewModel
@@ -72,6 +75,18 @@ fun HomeScreen(
     }
 
     // Back from a thread to where it was opened; the drawer's handler below goes first
+    // A server picked elsewhere (a profile's mutual servers): select it and show its channels
+    val navigator: ChatNavigator = koinInject()
+    val showGuild by navigator.showGuild.collectAsState()
+    LaunchedEffect(showGuild) {
+        val guildId = showGuild ?: return@LaunchedEffect
+        navigator.consumeShowGuild(guildId)
+        guildsViewModel.selectGuild(guildId)
+        channelsViewModel.load()
+        repeat(2) { withFrameNanos { } }
+        panelState.openStart()
+    }
+
     BackHandler(enabled = chatViewModel.canGoBack) {
         chatViewModel.goBack()
     }

@@ -7,6 +7,12 @@ import tools.senko.opencord.rest.models.ApiSnowflake
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/**
+ * Used when READY leaves the filter out (newer clients keep it in the protobuf settings): off,
+ * so nothing is blurred on a guess
+ */
+const val EXPLICIT_FILTER_DEFAULT = 0
+
 @Partialize
 @Serializable
 data class ApiUserSettings(
@@ -51,9 +57,12 @@ data class ApiUserSettings(
     @SerialName("convert_emoticons")
     val convertEmoticons: Boolean,
 
-    // This appears to be edited through the protobuf settings, so not sure what role this plays here
-//    @SerialName("explicit_content_filter")
-//    val explicitContentFilter: Int,
+    /**
+     * Which DMs Discord scans for explicit media: 0 none, 1 from non-friends, 2 all. Newer clients
+     * keep it in the protobuf settings, so it may be missing here
+     */
+    @SerialName("explicit_content_filter")
+    val explicitContentFilter: Int = EXPLICIT_FILTER_DEFAULT,
 
     @SerialName("disable_games_tab")
     val disableGamesTab: Boolean,
@@ -123,6 +132,7 @@ fun DomainUserSettingsPartial.toApi(): ApiUserSettingsPartial {
         enableTTSCommand = enableTTSCommand,
         messageDisplayCompact = messageDisplayCompact,
         convertEmoticons = convertEmoticons,
+        explicitContentFilter = explicitContentFilter,
         disableGamesTab = disableGamesTab,
         theme = theme.map { it.value },
         developerMode = developerMode,

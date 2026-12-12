@@ -23,7 +23,7 @@ data class ApiCustomStatus(
 fun DomainCustomStatus.toApi(): ApiCustomStatus {
     return ApiCustomStatus(
         text = text,
-        expiresAt = null, // TODO: make timestamp serializer
+        expiresAt = expiresAt?.toString(), // ISO 8601, as Discord sends it
         emojiId = emojiId?.let { ApiSnowflake(it) },
         emojiName = emojiName,
     )

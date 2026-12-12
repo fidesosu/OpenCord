@@ -24,6 +24,9 @@ interface PrivateChannelStore {
     /** Newest activity first */
     val channels: StateFlow<List<DomainPrivateChannel>>
 
+    /** Whether this session's READY came, so an empty [channels] really means no DMs */
+    val loaded: StateFlow<Boolean>
+
     fun getChannel(channelId: Long): DomainPrivateChannel?
 
     /** Like [getChannel], but waits for this session's READY first if it hasn't come yet */
@@ -41,6 +44,7 @@ class PrivateChannelStoreImpl(
     override val channels = _channels.asStateFlow()
 
     private val ready = MutableStateFlow(false)
+    override val loaded: StateFlow<Boolean> = ready.asStateFlow()
 
     override fun getChannel(channelId: Long): DomainPrivateChannel? {
         return synchronized(byId) { byId[channelId] }

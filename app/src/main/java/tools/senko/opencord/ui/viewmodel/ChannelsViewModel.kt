@@ -38,9 +38,6 @@ class ChannelsViewModel(
     class ChannelItemData(
         channel: DomainChannel,
         mentionCount: Int,
-        var unreadListenerJob: Job? = null,
-        var lastMessageListenerJob: Job? = null,
-        var mentionCountListenerJob: Job? = null,
         private var lastUnreadMessageId: Long? = null,
         private var lastChannelMessageId: Long? = null,
         /** See [UnreadRules.isUnread] */
@@ -76,14 +73,9 @@ class ChannelsViewModel(
         }
 
         fun updateLastMessageId(lastMessageId: Long?) {
+            if (lastMessageId == lastChannelMessageId) return
             this.lastChannelMessageId = lastMessageId
             isUnread = _isUnread
-        }
-
-        fun cancelJobs() {
-            unreadListenerJob?.cancel()
-            lastMessageListenerJob?.cancel()
-            mentionCountListenerJob?.cancel()
         }
     }
 
@@ -127,9 +119,13 @@ class ChannelsViewModel(
     // Dual reference to all channel items for events updating state
     private val allChannelItems = mutableMapOf<Long, ChannelItemData>()
 
+    /** The server whose channels are listed (or being loaded) */
+    private var loadedGuildId = 0L
+
     fun load() {
         updateSelectedChannel()
         if (persistentGuildId <= 0L) return
+        loadedGuildId = persistentGuildId
 
         viewModelScope.coroutineContext.cancelChildren()
         viewModelScope.launch {
@@ -200,7 +196,6 @@ class ChannelsViewModel(
 
                         // Remove from its old place
                         allChannelItems.remove(channel.id)?.let { old ->
-                            old.cancelJobs()
                             old.channel.parentId
                                 ?.let { categoryChannels[it]?.channels?.remove(channel.id) }
                                 ?: noCategoryChannels.remove(channel.id)
@@ -238,7 +233,6 @@ class ChannelsViewModel(
                 onDelete = {
                     categoryChannels.remove(it)
                     val item = allChannelItems.remove(it) ?: return@fold
-                    item.cancelJobs()
                     if (item.channel is DomainThreadChannel) {
                         item.channel.parentId?.let { parentId -> allChannelItems[parentId]?.threads?.remove(it) }
                         return@fold
@@ -256,7 +250,6 @@ class ChannelsViewModel(
         val parent = thread.parentId?.let { allChannelItems[it] } ?: return
         val existing = parent.threads[thread.id]
         if (thread.archived || !canView(thread.id)) {
-            existing?.cancelJobs()
             parent.threads.remove(thread.id)
             allChannelItems.remove(thread.id)
         } else if (existing != null) {
@@ -273,46 +266,18 @@ class ChannelsViewModel(
             error("cannot make channel item from category channel")
         }
 
-        val unreadState = unreadStore.getChannel(channel.id)
+        // From memory once the gateway is up; before that (an offline start), from the cache
+        val states = unreadStore.states.value
+        val unreadState = states[channel.id] ?: if (states.isEmpty()) unreadStore.getChannel(channel.id) else null
+        val lastMessageId = lastMessageStore.lastMessageIds.value[channel.id]
+            ?: lastMessageStore.getLastMessageId(channel.id)
         val item = ChannelItemData(
             channel = channel,
             mentionCount = unreadState?.mentionCount ?: 0,
             lastUnreadMessageId = unreadState?.lastMessageId,
-            lastChannelMessageId = lastMessageStore.getLastMessageId(channel.id),
+            lastChannelMessageId = lastMessageId,
             readFloor = permissionStore.joinedSnowflake(persistentGuildId),
         )
-
-        item.unreadListenerJob = unreadStore.observeUnreadState(channel.id).collectIn(viewModelScope) { event ->
-            event.fold(
-                onAdd = item::updateUnreadState,
-                onUpdate = { },
-                onDelete = {
-                    val categoryId = item.channel.parentId
-
-                    if (categoryId != null) {
-                        allChannelItems.remove(it)
-                        categoryChannels[categoryId]?.channels?.remove(it)
-                        item.cancelJobs()
-                    }
-                },
-            )
-        }
-
-        item.lastMessageListenerJob = lastMessageStore.observeChannel(channel.id).collectIn(viewModelScope) { event ->
-            event.fold(
-                onAdd = { (_, messageId) -> item.updateLastMessageId(messageId) },
-                onUpdate = { },
-                onDelete = { /* Handled by UnreadStore listener */ },
-            )
-        }
-
-        item.mentionCountListenerJob = unreadStore.observeMentionCount(channel.id).collectIn(viewModelScope) { event ->
-            event.fold(
-                onAdd = { item.mentionCount = it },
-                onUpdate = { item.mentionCount += it },
-                onDelete = {},
-            )
-        }
 
         return item
     }
@@ -364,7 +329,6 @@ class ChannelsViewModel(
 
         withContext(Dispatchers.Main) {
             synchronized(state) { // Needed or the old cached items can overwrite the new items from gw
-                allChannelItems.values.forEach { it.cancelJobs() }
                 allChannelItems.clear()
                 allChannelItems.putAll(channelItems)
                 allChannelItems.putAll(threadItems)
@@ -431,6 +395,27 @@ class ChannelsViewModel(
         // Not in viewModelScope: switching servers calls load(), which would stop this and
         // leave the highlight on the previous channel
         openChannel.collectIn(longLivedScope) { updateSelectedChannel() }
+        // A channel in another server opened from elsewhere (a mention, a link, a notification):
+        // the list follows it. Only changes count, so a server being browsed stays put on start
+        openChannel.drop(1).collectIn(longLivedScope) { open ->
+            if (open.guildId > 0L && open.guildId != loadedGuildId) {
+                persistentGuildId = open.guildId
+                load()
+            }
+        }
         guildSettingsStore.settings.collectIn(longLivedScope) { applyMutes() }
+
+        // One observer each for the whole list, instead of a few per channel: a server's worth of
+        // collectors woke up for every message anywhere
+        unreadStore.states.collectIn(longLivedScope) { states ->
+            // Empty until READY; the items keep what the cache said until then
+            if (states.isEmpty()) return@collectIn
+            for ((id, item) in allChannelItems) item.updateUnreadState(states[id])
+        }
+        lastMessageStore.lastMessageIds.collectIn(longLivedScope) { ids ->
+            for ((id, item) in allChannelItems) {
+                ids[id]?.let(item::updateLastMessageId)
+            }
+        }
     }
 }

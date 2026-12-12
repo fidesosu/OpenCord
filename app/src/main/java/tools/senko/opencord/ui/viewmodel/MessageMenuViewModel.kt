@@ -38,6 +38,7 @@ import tools.senko.opencord.store.fold
 import tools.senko.opencord.util.collectIn
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import tools.senko.opencord.manager.QuickReactionMode
 
 @Stable
 class MessageMenuViewModel(
@@ -55,6 +56,8 @@ class MessageMenuViewModel(
     private val frecency: tools.senko.opencord.manager.EmojiFrecency,
     val actionRegistry: MessageActionRegistry,
     private val navigator: tools.senko.opencord.store.ChatNavigator,
+    private val behaviourPrefs: tools.senko.opencord.manager.BehaviourPrefs,
+    private val userSettingsStore: tools.senko.opencord.store.UserSettingsStore,
 ) : ViewModel() {
     sealed interface State {
         object Loading : State
@@ -90,6 +93,10 @@ class MessageMenuViewModel(
     var canUseExternalEmoji by mutableStateOf(true)
         private set
 
+    /** Discord's developer mode: only then is "Copy ID" offered */
+    var developerMode by mutableStateOf(false)
+        private set
+
     /** Set when the user picked "Create thread"; the chat asks for a name, then creates it */
     var threadRequested by mutableStateOf(false)
         private set
@@ -103,6 +110,7 @@ class MessageMenuViewModel(
             canDelete = isDeletable,
             canPin = pinState != PinState.None,
             canCreateThread = canCreateThread,
+            developerMode = developerMode,
             menu = this,
         )
     }
@@ -120,15 +128,29 @@ class MessageMenuViewModel(
         state = State.Closing
     }
 
-    /** The most used emoji that can be used on this message */
+    /**
+     * The quick reactions that can be used on this message: the ones picked in the settings, or
+     * the most used emoji (also when none were picked)
+     */
     private fun quickReactions(guildId: Long?): List<DomainEmoji> {
         val all = emojiStore.emojis.value
         val nitro = currentUserStore.hasNitro
-        return frecency.frequent.value.filter { emoji ->
-            if (emoji !is DomainGuildEmoji) return@filter true
-            val from = all.entries.firstOrNull { (_, list) -> list.any { it.id == emoji.id } }?.key
-            EmojiRules.canUse(emoji, from, guildId, nitro, canUseExternalEmoji)
-        }.take(QUICK_REACTIONS)
+        val usable = { emoji: DomainEmoji ->
+            if (emoji !is DomainGuildEmoji) {
+                true
+            } else {
+                val from = all.entries.firstOrNull { (_, list) -> list.any { it.id == emoji.id } }?.key
+                EmojiRules.canUse(emoji, from, guildId, nitro, canUseExternalEmoji)
+            }
+        }
+        val settings = behaviourPrefs.settings.value
+        val custom = settings.customQuickReactions.filterNotNull()
+        val source = if (settings.quickReactionMode == QuickReactionMode.Custom && custom.isNotEmpty()) {
+            custom
+        } else {
+            frecency.frequent.value
+        }
+        return source.filter(usable).take(QUICK_REACTIONS)
     }
 
     fun onReact(emoji: DomainEmoji) {
@@ -221,6 +243,7 @@ class MessageMenuViewModel(
                 return@launch
             }
 
+            developerMode = userSettingsStore.getUserSettings()?.developerMode ?: false
             val own = currentUser.id == message.author.id
             val isDm = message.guildId == null && permissions.guildOf(message.channelId) == null
             canReact = isDm || permissions.can(message.channelId, DomainPermission.ADD_REACTIONS)

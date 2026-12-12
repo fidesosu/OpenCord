@@ -24,11 +24,13 @@ import coil3.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tools.senko.opencord.R
-import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.domain.user.toDomain
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.MessageCreateEvent
@@ -50,6 +52,8 @@ import tools.senko.simpleast.render
  * Posts a notification for new messages that should notify (see [NotificationRules]): one per
  * channel, with the latest few messages, a reply box and "Mark as read". Works whenever the
  * gateway is connected: while the app is open, or in the background with [NotificationService].
+ * Without one, [NotificationCheckWorker] finds new messages itself and shows them through
+ * [showPolled]; for that, this keeps what the check needs in [NotificationPrefs].
  */
 class MessageNotifier(
     private val context: Context,
@@ -71,11 +75,48 @@ class MessageNotifier(
     private val shown = mutableMapOf<Long, MutableList<NotificationCompat.MessagingStyle.Message>>()
     private val lastNotified = mutableMapOf<Long, Long>()
 
+    /** When the gateway last delivered anything: messages before then were seen live */
+    @Volatile
+    private var lastLiveAt = 0L
+
     init {
         createChannels(context)
 
         gateway.onEvent<MessageCreateEvent> { event ->
             if (prefs.settings.value.enabled) notifyIfNeeded(event.data)
+        }
+
+        scope.launch {
+            gateway.events.collect { lastLiveAt = System.currentTimeMillis() }
+        }
+        // Written now and then rather than per event; also when the app is left, since the
+        // connection may go soon after
+        scope.launch {
+            while (true) {
+                delay(SEEN_FLUSH_MS)
+                flushSeen()
+            }
+        }
+        scope.launch {
+            AppVisibility.foreground.drop(1).filter { !it }.collect { flushSeen() }
+        }
+        // Also when the connection ends, so the periodic check starts right where it stopped
+        scope.launch {
+            gateway.state.filter { !it.active }.collect { flushSeen() }
+        }
+
+        // What the periodic check needs while there's no gateway to ask
+        scope.launch {
+            currentUserStore.observeCurrentUser().collect {
+                prefs.me = NotificationPrefs.Me(it.id, it.displayName)
+            }
+        }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
+            guildSettings.settings
+                .filter { it.isNotEmpty() }
+                .debounce(SETTINGS_SAVE_DELAY_MS)
+                .collect { prefs.guildSettings = it }
         }
 
         // Read here or on another device: the notification goes away
@@ -99,8 +140,29 @@ class MessageNotifier(
         manager.cancel(notificationId(channelId))
     }
 
+    /** Messages up to [snowflake] were seen, so the periodic check skips them */
+    fun markSeen(snowflake: Long) {
+        synchronized(this) {
+            if (snowflake > prefs.seenUpTo) prefs.seenUpTo = snowflake
+        }
+    }
+
+    /** [NotificationPrefs.seenUpTo], counting what the live connection delivered since it was saved */
+    fun seenUpTo(): Long {
+        flushSeen()
+        return prefs.seenUpTo
+    }
+
+    private fun flushSeen() {
+        val at = lastLiveAt
+        if (at != 0L) markSeen(snowflakeAt(at))
+    }
+
+    private suspend fun me(): NotificationPrefs.Me? =
+        currentUserStore.getCurrentUser()?.let { NotificationPrefs.Me(it.id, it.displayName) } ?: prefs.me
+
     private suspend fun notifyIfNeeded(message: ApiMessage) {
-        val me = currentUserStore.observeCurrentUser().firstOrNull() ?: return
+        val me = me() ?: return
         val channelId = message.channelId.value
         val guildId = message.guildId?.value ?: permissionStore.guildOf(channelId)
         val channel = if (guildId != null) channelStore.fetchChannel(channelId) else null
@@ -121,17 +183,33 @@ class MessageNotifier(
             settings = guildSettings.settings.value[guildId ?: 0L],
             guildDefault = guildId?.let { guildSettings.guildDefault(it) } ?: GuildNotificationSettings.Level.All,
             viewingChannelId = AppVisibility.viewingChannelId.takeIf { AppVisibility.inForeground },
+            level = prefs.settings.value.level,
         )
         if (!notify || !canPost()) return
 
-        val author = message.author.toDomain()
-        val text = render(message)
         val title = if (guildId == null) {
             privateChannelStore.getChannel(channelId)?.takeIf { it.isGroup }?.name
         } else {
             val guildName = guildStore.fetchGuild(guildId)?.name
             listOfNotNull("#${channel?.name ?: ""}", guildName).joinToString(" • ")
         }
+        show(message, guildId, title, me)
+    }
+
+    /**
+     * Shows a message the periodic check found, which already passed [NotificationRules].
+     * [title] is the group or "#channel • server", null for a one-on-one DM.
+     */
+    suspend fun showPolled(message: ApiMessage, guildId: Long?, title: String?) {
+        val me = me() ?: return
+        if (!canPost()) return
+        show(message, guildId, title, me)
+    }
+
+    private suspend fun show(message: ApiMessage, guildId: Long?, title: String?, me: NotificationPrefs.Me) {
+        val channelId = message.channelId.value
+        val author = message.author.toDomain()
+        val text = render(message)
 
         val person = Person.Builder()
             .setKey(author.id.toString())
@@ -161,8 +239,8 @@ class MessageNotifier(
     /** Shows what the user sent with the reply box under the other messages, then tidies up */
     fun addOwnReply(channelId: Long, text: String) {
         scope.launch {
-            val me = currentUserStore.observeCurrentUser().firstOrNull() ?: return@launch
-            val person = Person.Builder().setKey(me.id.toString()).setName(me.displayName).build()
+            val me = me() ?: return@launch
+            val person = Person.Builder().setKey(me.id.toString()).setName(me.name).build()
             val history = synchronized(lastNotified) {
                 shown[channelId]?.apply {
                     add(NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), person))
@@ -181,11 +259,11 @@ class MessageNotifier(
         title: String?,
         isDm: Boolean,
         history: List<NotificationCompat.MessagingStyle.Message>,
-        me: DomainUser,
+        me: NotificationPrefs.Me,
         silent: Boolean = false,
     ) {
         if (!canPost()) return
-        val self = Person.Builder().setKey(me.id.toString()).setName(me.displayName).build()
+        val self = Person.Builder().setKey(me.id.toString()).setName(me.name).build()
         val style = NotificationCompat.MessagingStyle(self)
             .setConversationTitle(title)
             .setGroupConversation(!isDm || title != null)
@@ -242,7 +320,7 @@ class MessageNotifier(
         }.getOrDefault(content)
     }
 
-    private suspend fun avatar(user: DomainUser): Bitmap? = withTimeoutOrNull(AVATAR_TIMEOUT_MS) {
+    private suspend fun avatar(user: tools.senko.opencord.domain.user.DomainUser): Bitmap? = withTimeoutOrNull(AVATAR_TIMEOUT_MS) {
         val request = ImageRequest.Builder(context).data(user.avatarUrl).allowHardware(false).build()
         SingletonImageLoader.get(context).execute(request).image?.toBitmap()
     }
@@ -257,6 +335,12 @@ class MessageNotifier(
         const val CHANNEL_CONNECTION = "connection"
         private const val MAX_SHOWN = 6
         private const val AVATAR_TIMEOUT_MS = 3000L
+        private const val SEEN_FLUSH_MS = 60_000L
+        private const val SETTINGS_SAVE_DELAY_MS = 5_000L
+        private const val DISCORD_EPOCH_MS = 1420070400000L
+
+        /** The smallest snowflake made at [epochMillis] */
+        fun snowflakeAt(epochMillis: Long): Long = (epochMillis - DISCORD_EPOCH_MS) shl 22
 
         fun notificationId(channelId: Long) = (channelId xor (channelId ushr 32)).toInt()
 

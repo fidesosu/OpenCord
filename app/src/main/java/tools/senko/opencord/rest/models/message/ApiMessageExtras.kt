@@ -8,7 +8,8 @@ import tools.senko.opencord.rest.models.ApiSnowflake
 import tools.senko.opencord.rest.models.embed.ApiEmbed
 
 /**
- * The parts of a message that only some messages have (a forward, stickers, a poll). Kept
+ * The parts of a message that only some messages have (a forward, stickers, a poll, a bot's
+ * components and interaction details). Kept
  * together so the cache can store them as one JSON column.
  */
 @Serializable
@@ -24,9 +25,25 @@ data class ApiMessageExtras(
 
     @SerialName("poll")
     val poll: ApiPoll? = null,
+
+    @SerialName("components")
+    val components: List<ApiComponent> = emptyList(),
+
+    /** See [ApiMessageFlags] */
+    @SerialName("flags")
+    val flags: Int = 0,
+
+    @SerialName("application_id")
+    val applicationId: ApiSnowflake? = null,
+
+    @SerialName("interaction_metadata")
+    val interaction: ApiInteractionMetadata? = null,
 ) {
     val isEmpty: Boolean
-        get() = reference == null && snapshots.isEmpty() && stickers.isEmpty() && poll == null
+        get() = reference == null && snapshots.isEmpty() && stickers.isEmpty() && poll == null &&
+            components.isEmpty() && flags == 0 && applicationId == null && interaction == null
+
+    fun hasFlag(flag: Int): Boolean = (flags and flag) != 0
 
     fun toJson(): String = extrasJson.encodeToString(serializer(), this)
 
@@ -152,3 +169,14 @@ data class ApiPollAnswerCount(
     @SerialName("me_voted")
     val meVoted: Boolean = false,
 )
+
+/** The message flags OpenCord looks at */
+object ApiMessageFlags {
+    const val SUPPRESS_EMBEDS = 1 shl 2
+    const val EPHEMERAL = 1 shl 6
+    /** A deferred interaction response: the bot "is thinking" */
+    const val LOADING = 1 shl 7
+    const val SUPPRESS_NOTIFICATIONS = 1 shl 12
+    /** Made of layout components, with no content or embeds */
+    const val COMPONENTS_V2 = 1 shl 15
+}

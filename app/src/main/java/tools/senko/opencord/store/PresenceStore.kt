@@ -1,5 +1,8 @@
 package tools.senko.opencord.store
 
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentHashMapOf
+import kotlinx.collections.immutable.toPersistentHashMap
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,13 +33,21 @@ data class DomainPresence(
 interface PresenceStore {
     /** user id -> presence, for everyone Discord has told us about */
     val presences: StateFlow<Map<Long, DomainPresence>>
+
+    /** Forgets everyone's presence, for switching accounts */
+    fun clear()
 }
 
 class PresenceStoreImpl(
     gateway: DiscordGateway,
 ) : PresenceStore {
-    private val _presences = MutableStateFlow<Map<Long, DomainPresence>>(emptyMap())
-    override val presences = _presences.asStateFlow()
+    // Persistent, so each update shares the map instead of copying everyone's presence
+    private val _presences = MutableStateFlow<PersistentMap<Long, DomainPresence>>(persistentHashMapOf())
+    override val presences: StateFlow<Map<Long, DomainPresence>> = _presences.asStateFlow()
+
+    override fun clear() {
+        _presences.value = persistentHashMapOf()
+    }
 
     private fun ApiPresence.toDomain() = DomainPresence(
         status = DomainUserStatus.fromValue(status)?.takeIf { it != DomainUserStatus.Invisible },
@@ -47,12 +58,14 @@ class PresenceStoreImpl(
         gateway.onEvent<ReadyEvent> { event ->
             _presences.value = event.data.presences.mapNotNull { presence ->
                 presence.id?.let { it to presence.toDomain() }
-            }.toMap()
+            }.toMap().toPersistentHashMap()
         }
 
         gateway.onEvent<PresenceUpdateEvent> { event ->
             val id = event.data.id ?: return@onEvent
-            _presences.update { it + (id to event.data.toDomain()) }
+            val presence = event.data.toDomain()
+            // Unchanged presences (Discord repeats them) don't wake every observer
+            _presences.update { if (it[id] == presence) it else it.put(id, presence) }
         }
     }
 }

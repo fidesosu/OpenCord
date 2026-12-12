@@ -153,6 +153,8 @@ dependencies {
     implementation(libs.bundles.kotlinx)
     implementation(libs.bundles.ktor)
     implementation(libs.koin.compose)
+    // The periodic notification check (Settings > Notifications)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.navreimagined)
     implementation(libs.hcaptcha)
     implementation(libs.shimmer)

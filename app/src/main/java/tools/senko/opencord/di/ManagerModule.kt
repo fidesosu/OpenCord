@@ -55,4 +55,5 @@ val managerModule = module {
     single<EmojiFrecency> {
         EmojiFrecencyImpl(androidContext().getSharedPreferences("emoji", Context.MODE_PRIVATE))
     }
+    single { BehaviourPrefs(androidContext().getSharedPreferences("behaviour", Context.MODE_PRIVATE)) }
 }

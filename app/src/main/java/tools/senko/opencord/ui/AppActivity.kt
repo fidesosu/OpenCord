@@ -72,7 +72,7 @@ class AppActivity : AppCompatActivity() {
         AppVisibility.activityAlive = true
 
         val notificationPrefs: NotificationPrefs = get()
-        NotificationService.sync(this, notificationPrefs.settings.value.background)
+        tools.senko.opencord.notifications.BackgroundNotifications.apply(this, notificationPrefs.settings.value)
         askForNotificationPermission(notificationPrefs)
 
         scope.launch(Dispatchers.IO) {
@@ -123,6 +123,11 @@ class AppActivity : AppCompatActivity() {
                         }
                     }
                 }
+                // Showing a server happens on the home screen, wherever it was asked from
+                val showGuild by navigator.showGuild.collectAsState()
+                LaunchedEffect(showGuild) {
+                    if (showGuild != null) nav.toChat()
+                }
                 val invite by navigator.invite.collectAsState()
                 invite?.let { code ->
                     InviteDialog(code = code, onDismiss = navigator::dismissInvite)
@@ -134,6 +139,7 @@ class AppActivity : AppCompatActivity() {
                         onDismiss = navigator::dismissForward,
                     )
                 }
+                tools.senko.opencord.ui.screens.interaction.InteractionModalHost()
 
                 CompositionLocalProvider(
                     LocalMediaViewer provides { data -> nav.navigate(AppDestination.MediaViewer(data)) },

@@ -99,6 +99,9 @@ interface DiscordApiService {
 
     suspend fun getChannel(channelId: Long): ApiChannel
 
+    /** The user's DMs and group DMs, with their last message ids (for checking without the gateway) */
+    suspend fun getPrivateChannels(): List<ApiChannel>
+
     /** Sets the user's vote in a poll (an empty list takes it back) */
     suspend fun votePoll(channelId: Long, messageId: Long, answerIds: List<Int>)
 
@@ -142,6 +145,15 @@ interface DiscordApiService {
 
     suspend fun joinThread(threadId: Long)
     suspend fun leaveThread(threadId: Long)
+
+    /**
+     * Sends an interaction (a command, a component press, a modal submit or an autocomplete
+     * request). Discord answers with 204; what the bot does comes through the gateway.
+     */
+    suspend fun createInteraction(payload: JsonObject)
+
+    /** The slash commands usable in a server ([guildId]), or in a DM ([channelId]) when it's null */
+    suspend fun getApplicationCommandIndex(guildId: Long?, channelId: Long): tools.senko.opencord.rest.models.command.ApiCommandIndex
 }
 
 class DiscordApiServiceImpl(
@@ -391,6 +403,14 @@ class DiscordApiServiceImpl(
         }
     }
 
+    override suspend fun getPrivateChannels(): List<ApiChannel> {
+        return withContext(Dispatchers.IO) {
+            val response = client.get("$BASE/users/@me/channels")
+            response.expectSuccess()
+            response.body()
+        }
+    }
+
     override suspend fun getChannel(channelId: Long): ApiChannel {
         return withContext(Dispatchers.IO) {
             val response = client.get(getChannelUrl(channelId))
@@ -519,6 +539,31 @@ class DiscordApiServiceImpl(
     override suspend fun leaveThread(threadId: Long) {
         withContext(Dispatchers.IO) {
             client.delete("${getChannelUrl(threadId)}/thread-members/@me").expectSuccess()
+        }
+    }
+
+    override suspend fun createInteraction(payload: JsonObject) {
+        withContext(Dispatchers.IO) {
+            // Discord's clients send interactions as a form with the JSON in payload_json.
+            // The content type is set here too, because the client's default (JSON) would win.
+            val content = io.ktor.client.request.forms.MultiPartFormDataContent(
+                parts = io.ktor.client.request.forms.formData { append("payload_json", payload.toString()) },
+                boundary = "----OpenCordFormBoundary" + payload["nonce"].toString().filter { it.isDigit() },
+            )
+            client.post("$BASE/interactions") {
+                contentType(content.contentType)
+                setBody(content)
+            }.expectSuccess()
+        }
+    }
+
+    override suspend fun getApplicationCommandIndex(guildId: Long?, channelId: Long): tools.senko.opencord.rest.models.command.ApiCommandIndex {
+        return withContext(Dispatchers.IO) {
+            val url = if (guildId != null) "$BASE/guilds/$guildId/application-command-index"
+            else "${getChannelUrl(channelId)}/application-command-index"
+            val response = client.get(url)
+            response.expectSuccess()
+            response.body()
         }
     }
 

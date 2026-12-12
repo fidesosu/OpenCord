@@ -22,7 +22,7 @@ import tools.senko.opencord.store.*
 import tools.senko.opencord.ui.viewmodel.base.BasePersistenceViewModel
 import tools.senko.opencord.util.collectIn
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +32,7 @@ import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.event.MessagePollVoteEvent
 import tools.senko.opencord.domain.message.PollVotes
+import tools.senko.opencord.domain.message.prerender
 import kotlinx.coroutines.withContext
 import tools.senko.opencord.R
 import tools.senko.opencord.manager.ToastManager
@@ -56,7 +57,34 @@ class ChatViewModel(
     private val permissionStore: PermissionStore,
     private val toasts: ToastManager,
     private val navigator: ChatNavigator,
+    private val interactions: InteractionStore,
+    private val behaviourPrefs: tools.senko.opencord.manager.BehaviourPrefs,
 ) : BasePersistenceViewModel(persistentDataManager) {
+    /** Bot components with an interaction on its way or failed */
+    val interactionStates get() = interactions.states
+
+    fun pressButton(message: DomainMessageRegular, button: tools.senko.opencord.domain.message.DomainComponent.Button) =
+        interactions.pressButton(message, button)
+
+    fun select(
+        message: DomainMessageRegular,
+        select: tools.senko.opencord.domain.message.DomainComponent.Select,
+        values: List<String>,
+    ) = interactions.select(message, select, values)
+
+    /** Hides a bot's answer that only this user could see; Discord doesn't keep those anyway */
+    fun dismissEphemeral(messageId: Long) {
+        messageStore.dismissEphemeral(messageId)
+        val i = getMessageItemIndex(messageId) ?: return
+        val topMessage = sortedMessages.getOrNull(i + 1)
+        val bottomMessage = sortedMessages.getOrNull(i - 1)
+        val canMerge = canMessagesMerge(bottomMessage?.message, topMessage?.message)
+        topMessage?.bottomMerged = canMerge
+        bottomMessage?.topMerged = canMerge
+        sortedMessages.removeAt(i)
+        updateDecorations((i - 1).coerceAtLeast(0)..i.coerceAtMost(sortedMessages.lastIndex))
+    }
+
     /** The open channel's guild (-1 for DMs) */
     val guildId: Long
         get() = openChannel.value.guildId
@@ -251,9 +279,21 @@ class ChatViewModel(
         private set
 
     /** Builds list items (newest first) with their reactions and merge state */
+    /** Adds a message that just arrived at the bottom of the chat */
+    private fun addNewest(msg: DomainMessage) {
+        if (getMessageItemIndex(msg.id) != null) return
+        val topMessage = sortedMessages.getOrNull(0)
+        val canMerge = canMessagesMerge(msg, topMessage?.message)
+
+        topMessage?.bottomMerged = canMerge
+        sortedMessages.add(0, MessageItem(msg, topMerged = canMerge))
+        updateDecorations(0..0)
+    }
+
     private fun buildItems(messagesNewestFirst: List<DomainMessage>): List<MessageItem> {
         val reactionsByMessage = reactionStore.getReactions(messagesNewestFirst.map { it.id })
         val items = messagesNewestFirst.map {
+            it.prerender()
             val reactions = reactionsByMessage[it.id].orEmpty().mapIndexed { i, reaction ->
                 ReactionState(
                     reactionOrder = i.toLong(),
@@ -275,7 +315,7 @@ class ChatViewModel(
     /** Fetches the page of messages before the oldest loaded one */
     fun loadOlder() {
         if (loadingOlder || reachedStart || state != State.Loaded) return
-        viewModelScope.launch { fetchOlderPage() }
+        channelScope.launch { fetchOlderPage() }
     }
 
     /** @return whether a page was added */
@@ -307,6 +347,9 @@ class ChatViewModel(
             reachedStart = messages.size < PAGE_SIZE
             updateDecorations(boundary.coerceAtLeast(0) until sortedMessages.size)
             return items.isNotEmpty()
+        } catch (e: CancellationException) {
+            // Another channel was opened: not a failure to show
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             loadOlderFailed = true
@@ -333,7 +376,7 @@ class ChatViewModel(
      * yet (up to a limit, so a reply to something years old doesn't page through everything).
      */
     fun jumpToMessage(messageId: Long) {
-        viewModelScope.launch {
+        channelScope.launch {
             var pages = 0
             var index = getMessageIndexLinear(messageId)
             while (index == null && pages < MAX_JUMP_PAGES && !reachedStart) {
@@ -386,7 +429,23 @@ class ChatViewModel(
             .takeIf { it >= 0 }
     }
 
-    /** Observers that outlive [load], which cancels everything in [viewModelScope] */
+    /**
+     * What belongs to the open channel: its loading, observers and paging. [load] starts it
+     * over. Actions the user took (reactions, votes, new threads) run in [viewModelScope] instead,
+     * so a reload doesn't cancel them halfway.
+     */
+    private var channelScope = newChannelScope()
+
+    private fun newChannelScope() =
+        CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
+
+    /** The channel [load] last loaded, to tell a reload from opening another channel */
+    private var loadedChannelId = 0L
+
+    /** Messages that arrived while the channel was loading, added once the page is in */
+    private val arrivedWhileLoading = mutableListOf<DomainMessage>()
+
+    /** Observers that outlive [load] and the channel */
     private val longLivedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCleared() {
@@ -398,8 +457,14 @@ class ChatViewModel(
         val channelId = openChannel.value.channelId
         if (channelId <= 0L) return
 
-        viewModelScope.coroutineContext.cancelChildren()
-        composerStore.setMode(ComposerMode.Normal)
+        channelScope.cancel()
+        channelScope = newChannelScope()
+        arrivedWhileLoading.clear()
+        // A reload of the same channel (a new session, Retry) keeps a reply or edit in progress
+        if (channelId != loadedChannelId) {
+            composerStore.setMode(ComposerMode.Normal)
+            loadedChannelId = channelId
+        }
         unreadStore.clearManualUnread(channelId)
         tools.senko.opencord.notifications.AppVisibility.viewingChannelId = channelId
 
@@ -407,7 +472,7 @@ class ChatViewModel(
         loadingOlder = false
         loadOlderFailed = false
         reachedStart = false
-        viewModelScope.launch(Dispatchers.IO) {
+        channelScope.launch(Dispatchers.IO) {
             try {
                 val privateChannel = privateChannelStore.getChannel(channelId)
                 val guildChannel = if (privateChannel == null) channelStore.fetchChannel(channelId) else null
@@ -449,6 +514,13 @@ class ChatViewModel(
 
                     sortedMessages.clear()
                     sortedMessages.addAll(messageItems)
+                    // What came in during the fetch, unless the page already has it
+                    val newestFetched = messageItems.firstOrNull()?.message?.id ?: 0L
+                    arrivedWhileLoading
+                        .filter { it.id > newestFetched }
+                        .sortedBy { it.id }
+                        .forEach(::addNewest)
+                    arrivedWhileLoading.clear()
                     updateDecorations()
 
                     state = State.Loaded
@@ -466,27 +538,31 @@ class ChatViewModel(
             }
         }
 
-        messageStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
+        messageStore.observeChannel(channelId).collectIn(channelScope) { event ->
             event.fold(
                 onAdd = { msg ->
-                    val topMessage = sortedMessages.getOrNull(0)
-                    val canMerge = canMessagesMerge(msg, topMessage?.message)
-
-                    sortedMessages.getOrNull(0)?.bottomMerged = canMerge
-                    sortedMessages.add(0, MessageItem(msg, topMerged = canMerge))
-                    updateDecorations(0..0)
+                    // The list is replaced once the page is in, so hold on to it until then
+                    if (state == State.Loading) {
+                        arrivedWhileLoading += msg
+                    } else {
+                        addNewest(msg)
+                    }
                 },
                 onUpdate = { msg ->
                     val i = getMessageItemIndex(msg.id)
                         ?: return@fold
+                    val item = sortedMessages[i]
+                    val older = sortedMessages.getOrNull(i + 1)
+                    val newer = sortedMessages.getOrNull(i - 1)
 
-                    val topMessage = sortedMessages.getOrNull(i + 1)
-                    val bottomMessage = sortedMessages.getOrNull(i - 1)
-                    val canMerge = canMessagesMerge(bottomMessage?.message, topMessage?.message)
-
-                    topMessage?.bottomMerged = canMerge
-                    bottomMessage?.topMerged = canMerge
-                    sortedMessages.getOrNull(i)?.message = msg
+                    item.message = msg
+                    // The message stays where it is: only its own merges are looked at again
+                    val mergesUp = canMessagesMerge(msg, older?.message)
+                    item.topMerged = mergesUp
+                    older?.bottomMerged = mergesUp
+                    val mergesDown = canMessagesMerge(newer?.message, msg)
+                    item.bottomMerged = mergesDown
+                    newer?.topMerged = mergesDown
                 },
                 onDelete = { data ->
                     val i = getMessageItemIndex(data.messageId.value)
@@ -505,7 +581,7 @@ class ChatViewModel(
         }
 
         // Renamed, archived or locked while open
-        channelStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
+        channelStore.observeChannel(channelId).collectIn(channelScope) { event ->
             event.fold(
                 onAdd = {},
                 onUpdate = { updated ->
@@ -520,16 +596,16 @@ class ChatViewModel(
         }
 
         typingUsers = emptyList()
-        typingStore.observeTyping(channelId).collectIn(viewModelScope) { typingUsers = it }
+        typingStore.observeTyping(channelId).collectIn(channelScope) { typingUsers = it }
 
         // Also re-checked when roles or overwrites change
-        permissionStore.version.collectIn(viewModelScope) {
+        permissionStore.version.collectIn(channelScope) {
             updatePermissions()
             myRoleIds = guildId.takeIf { it > 0 }?.let { permissionStore.myRoles(it) }.orEmpty()
         }
 
         // Live poll votes; the user's own made here were already applied when voting
-        gateway.events.filterIsInstance<MessagePollVoteEvent>().collectIn(viewModelScope) { event ->
+        gateway.events.filterIsInstance<MessagePollVoteEvent>().collectIn(channelScope) { event ->
             val data = event.data
             if (data.channelId.value != channelId) return@collectIn
             val item = getMessageItemIndex(data.messageId.value)?.let { sortedMessages.getOrNull(it) } ?: return@collectIn
@@ -541,7 +617,7 @@ class ChatViewModel(
             item.message = message.copy(extras = extras.copy(poll = updated))
         }
 
-        reactionStore.observeChannel(channelId).collectIn(viewModelScope) { event ->
+        reactionStore.observeChannel(channelId).collectIn(channelScope) { event ->
             event.fold(
                 onAdd = { /* onAdd doesn't exist */ },
                 onUpdate = { data ->
@@ -579,9 +655,11 @@ class ChatViewModel(
     /**
      * Marks the channel read up to its newest message. The chat calls this while the newest
      * message is on screen and the app is in the foreground; it's debounced so scrolling past
-     * the bottom or a burst of messages sends one ack.
+     * the bottom or a burst of messages sends one ack. Nothing happens when the user turned
+     * automatic marking off (Settings); the channel, server and DM menus still mark read by hand.
      */
     fun markRead() {
+        if (!behaviourPrefs.settings.value.autoMarkRead) return
         val newest = sortedMessages.firstOrNull()?.message?.id ?: return
         val channelId = channelId
         if (unreadStore.isManuallyUnread(channelId)) return

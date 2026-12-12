@@ -40,4 +40,7 @@ val storeModule = module {
     singleOf(::PrivateChannelStoreImpl) { createdAtStart() } bind PrivateChannelStore::class
     singleOf(::PermissionStoreImpl) { createdAtStart() } bind PermissionStore::class
     singleOf(::TypingStoreImpl) { createdAtStart() } bind TypingStore::class
+    singleOf(::InteractionStoreImpl) { createdAtStart() } bind InteractionStore::class
+    // Created up front: it takes the display settings from READY, which isn't replayed
+    singleOf(::ChatDisplayStoreImpl) { createdAtStart() } bind ChatDisplayStore::class
 }

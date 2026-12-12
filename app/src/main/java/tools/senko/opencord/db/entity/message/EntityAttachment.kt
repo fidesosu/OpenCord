@@ -39,6 +39,9 @@ data class EntityAttachment(
 
     @ColumnInfo(name = "content_type")
     val contentType: String?,
+
+    @ColumnInfo(name = "flags", defaultValue = "0")
+    val flags: Int = 0,
 )
 
 fun ApiAttachment.toEntity(messageId: Long): EntityAttachment {
@@ -52,5 +55,6 @@ fun ApiAttachment.toEntity(messageId: Long): EntityAttachment {
         width = width,
         height = height,
         contentType = contentType,
+        flags = flags,
     )
 }

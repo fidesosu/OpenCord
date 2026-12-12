@@ -26,6 +26,10 @@ data class ApiUserProfile(
     @SerialName("mutual_friends_count")
     val mutualFriendsCount: Int? = null,
 
+    /** Discord's badges (staff, HypeSquad, Nitro, active developer...) */
+    @SerialName("badges")
+    val badges: List<ApiProfileBadge> = emptyList(),
+
     @SerialName("connected_accounts")
     val connectedAccounts: List<ApiConnectedAccount> = emptyList(),
 
@@ -73,6 +77,23 @@ data class ApiMutualGuild(
 
     @SerialName("nick")
     val nick: String? = null,
+)
+
+@Serializable
+data class ApiProfileBadge(
+    @SerialName("id")
+    val id: String,
+
+    /** What it is, as Discord words it ("Early Supporter") */
+    @SerialName("description")
+    val description: String,
+
+    /** An icon hash, under /badge-icons */
+    @SerialName("icon")
+    val icon: String,
+
+    @SerialName("link")
+    val link: String? = null,
 )
 
 @Serializable

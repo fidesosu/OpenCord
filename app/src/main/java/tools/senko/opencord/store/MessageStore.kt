@@ -11,18 +11,21 @@ import tools.senko.opencord.domain.attachment.toDomain
 import tools.senko.opencord.domain.embed.toDomain
 import tools.senko.opencord.domain.message.DomainMessage
 import tools.senko.opencord.domain.message.merge
+import tools.senko.opencord.domain.message.prerender
 import tools.senko.opencord.domain.message.toDomain
 import tools.senko.opencord.domain.user.DomainUser
 import tools.senko.opencord.domain.user.toDomain
 import tools.senko.opencord.gateway.DiscordGateway
 import tools.senko.opencord.gateway.dto.MessageDeleteData
 import tools.senko.opencord.gateway.event.MessageCreateEvent
+import tools.senko.opencord.gateway.event.MessageDeleteBulkEvent
 import tools.senko.opencord.gateway.event.MessageDeleteEvent
 import tools.senko.opencord.gateway.event.MessageUpdateEvent
 import tools.senko.opencord.gateway.event.ReadyEvent
 import tools.senko.opencord.gateway.onEvent
 import tools.senko.opencord.notifications.AppVisibility
 import tools.senko.opencord.rest.models.message.ApiMessage
+import tools.senko.opencord.rest.models.message.ApiMessageFlags
 import tools.senko.opencord.rest.models.ApiSnowflake
 import tools.senko.opencord.rest.models.message.toApi
 import tools.senko.opencord.rest.service.DiscordApiService
@@ -50,6 +53,12 @@ interface MessageStore {
     ): List<DomainMessage>
 
     suspend fun getMessage(messageId: Long): DomainMessage?
+
+    /** Forgets a bot answer only this user saw, once they dismiss it */
+    fun dismissEphemeral(messageId: Long)
+
+    /** Forgets the current account's data, for switching accounts */
+    fun clear()
 }
 
 class MessageStoreImpl(
@@ -64,6 +73,9 @@ class MessageStoreImpl(
     // the app was closed, and its attachment links expire (Discord signs CDN URLs for ~24 h).
     private val freshChannels = ConcurrentHashMap.newKeySet<Long>()
     private val freshPins = ConcurrentHashMap.newKeySet<Long>()
+
+    /** Bot answers only this user sees (they can't be fetched again), while the app runs */
+    private val ephemeral = ConcurrentHashMap<Long, DomainMessage>()
 
     override fun observeChannel(channelId: Long): Flow<MessageEvent> {
         return events.filter { event ->
@@ -211,7 +223,7 @@ class MessageStoreImpl(
             val isLatestPage = after == null && around == null && before == null
             val trusted = !isLatestPage || channelId in freshChannels
 
-            if (!refresh && trusted && cachedMessages.size >= 50) {
+            val page = if (!refresh && trusted && cachedMessages.size >= 50) {
                 cachedMessages.mapNotNull { constructDomainMessage(it) }
             } else {
                 val messages = api.getChannelMessages(
@@ -225,6 +237,44 @@ class MessageStoreImpl(
                 storeMessages(messages)
                 if (isLatestPage) freshChannels += channelId
                 messages.map { it.toDomain() }
+            }
+
+            // Bot answers only this user sees can't be fetched, so they're put back in the newest
+            // page (where they were) for as long as the app runs
+            if (isLatestPage) page.withEphemeral(channelId) else page
+        }
+    }
+
+    private fun List<DomainMessage>.withEphemeral(channelId: Long): List<DomainMessage> {
+        val oldest = minOfOrNull { it.id } ?: 0L
+        val extra = ephemeral.values.filter { it.channelId == channelId && it.id > oldest }
+        if (extra.isEmpty()) return this
+        val ids = mapTo(HashSet()) { it.id }
+        return this + extra.filter { it.id !in ids }
+    }
+
+    override fun dismissEphemeral(messageId: Long) {
+        ephemeral.remove(messageId)
+    }
+
+    override fun clear() {
+        ephemeral.clear()
+        freshChannels.clear()
+        freshPins.clear()
+    }
+
+    private suspend fun deleteMessages(deleted: List<MessageDeleteData>) {
+        for (data in deleted) {
+            events.emit(MessageEvent.Delete(data))
+            ephemeral.remove(data.messageId.value)
+        }
+
+        cache.runInTransaction {
+            for (data in deleted) {
+                val messageId = data.messageId.value
+                cache.messages().deleteMessage(messageId)
+                cache.attachments().deleteAttachments(messageId)
+                cache.embeds().deleteEmbeds(messageId)
             }
         }
     }
@@ -244,8 +294,14 @@ class MessageStoreImpl(
         }
 
         gateway.onEvent<MessageCreateEvent> { event ->
-            events.emit(MessageEvent.Add(event.data.toDomain()))
-            if (AppVisibility.activityAlive) {
+            val domain = event.data.toDomain()
+            // On the gateway's thread, so the chat doesn't parse it while drawing it
+            domain.prerender()
+            events.emit(MessageEvent.Add(domain))
+            if (((event.data.flags ?: 0) and ApiMessageFlags.EPHEMERAL) != 0) {
+                // Only this session gets these; kept for their edits, never cached
+                ephemeral[domain.id] = domain
+            } else if (AppVisibility.activityAlive) {
                 storeMessages(listOf(event.data))
             } else {
                 // Only the notification service is running (every message of every server would
@@ -257,6 +313,13 @@ class MessageStoreImpl(
 
         gateway.onEvent<MessageUpdateEvent> { event ->
             val id = event.data.id.value
+            ephemeral[id]?.let { message ->
+                val newMessage = message.merge(event.data.toDomain()) ?: return@onEvent
+                ephemeral[id] = newMessage
+                newMessage.prerender()
+                events.emit(MessageEvent.Update(newMessage))
+                return@onEvent
+            }
             val message = cache.messages().getMessage(id)
                 ?.let { constructDomainMessage(it) }
                 ?: return@onEvent
@@ -264,20 +327,17 @@ class MessageStoreImpl(
             val newMessage = message.merge(event.data.toDomain())
                 ?: return@onEvent
 
+            newMessage.prerender()
             events.emit(MessageEvent.Update(newMessage))
             storeMessages(listOf(newMessage.toApi()))
         }
 
         gateway.onEvent<MessageDeleteEvent> {
-            val messageId = it.data.messageId.value
+            deleteMessages(listOf(it.data))
+        }
 
-            events.emit(MessageEvent.Delete(it.data))
-
-            cache.runInTransaction {
-                cache.messages().deleteMessage(messageId)
-                cache.attachments().deleteAttachments(messageId)
-                cache.embeds().deleteEmbeds(messageId)
-            }
+        gateway.onEvent<MessageDeleteBulkEvent> {
+            deleteMessages(it.data.split())
         }
     }
 }

@@ -10,3 +10,4 @@
 *.log
 *.jks
 user.txt
+scripts/test-bot/token.txt

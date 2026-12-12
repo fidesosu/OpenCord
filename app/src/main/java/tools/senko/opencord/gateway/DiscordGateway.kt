@@ -53,6 +53,13 @@ interface DiscordGateway : CoroutineScope {
         object Connected : State
         object Disconnected : State
         object Stopped : State
+
+        /** Discord closed the connection for good (bad token, bad intents...); retrying won't help */
+        data class Rejected(val closeCode: Int) : State {
+            /** The token was revoked: a new login is the only way back */
+            val loggedOut: Boolean
+                get() = closeCode == 4004
+        }
     }
 
     val events: SharedFlow<Event>
@@ -68,6 +75,12 @@ interface DiscordGateway : CoroutineScope {
 
     /** Asks for the member list of [guildId] as seen from [channelId], in [ranges] of list positions */
     suspend fun subscribeToMemberList(guildId: Long, channelId: Long, ranges: List<IntRange>)
+
+    /**
+     * Ends what [subscribeToMemberList] asked for in [guildId]: its member list, typing and
+     * activities stop coming (messages and the rest of the guild's events don't)
+     */
+    suspend fun unsubscribeFromGuild(guildId: Long)
     suspend fun updatePresence(presence: UpdatePresence)
 
     /** Logs an exception thrown by an [onEvent] or [scheduleOnConnection] handler */
@@ -195,7 +208,7 @@ class DiscordGatewayImpl(
                 in FATAL_CLOSE_CODES -> {
                     // Bad token, bad intents and the like: retrying won't help
                     clearSession()
-                    _state.emit(DiscordGateway.State.Stopped)
+                    _state.emit(DiscordGateway.State.Rejected(checkNotNull(closeCode)))
                     return
                 }
                 in NEW_SESSION_CLOSE_CODES -> clearSession()
@@ -467,6 +480,24 @@ class DiscordGatewayImpl(
             data = buildJsonObject {
                 putJsonObject("subscriptions") {
                     put(guildId.toString(), subscription)
+                }
+            },
+        )
+    }
+
+    override suspend fun unsubscribeFromGuild(guildId: Long) {
+        // The same op with everything off and no channels, as the official client sends when
+        // a guild is left behind
+        sendPayload(
+            opCode = OpCode.GuildSubscriptionsBulk,
+            data = buildJsonObject {
+                putJsonObject("subscriptions") {
+                    putJsonObject(guildId.toString()) {
+                        put("typing", false)
+                        put("activities", false)
+                        put("threads", false)
+                        putJsonObject("channels") {}
+                    }
                 }
             },
         )

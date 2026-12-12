@@ -26,7 +26,10 @@ fun messageInlineContent(): ImmutableMap<String, InlineTextContent> {
                 ),
             ) { emoteId ->
                 OCImage(
-                    url = "${BuildConfig.URL_CDN}/emojis/$emoteId",
+                    // Drawn at text size: a small copy instead of the original upload
+                    url = "${BuildConfig.URL_CDN}/emojis/$emoteId?size=64",
+                    // Discord's "animate emoji" setting
+                    animate = chatDisplay.animateEmoji,
                 )
             },
         )

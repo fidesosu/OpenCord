@@ -25,28 +25,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-typealias UnreadEvent = Event<DomainUnreadState, Nothing, Long>
-typealias MentionCountEvent = Event<Int, Int, Nothing>
 
 interface UnreadStore {
-    /**
-     * Observes new unread states for a channel.
-     * Flow event details:
-     * - Add -> A full replacement of an unread state
-     * - Update -> Does not exist
-     * - Delete -> Deletion of the observed channel (channelId)
-     */
-    fun observeUnreadState(channelId: Long): Flow<UnreadEvent>
-
-    /**
-     * Observes a change in the mention count for a channel.
-     * Flow event details:
-     * - Add -> The new replacement mention count
-     * - Update -> The difference (+/-) in mention count
-     * - Delete -> Does not exist
-     */
-    fun observeMentionCount(channelId: Long): Flow<MentionCountEvent>
-
     suspend fun getChannel(channelId: Long): DomainUnreadState?
 
     /** Every channel's read state, for summaries like a guild's unread badge */
@@ -85,7 +65,6 @@ class UnreadStoreImpl(
 
     private suspend fun setState(state: DomainUnreadState) {
         _states.update { it + (state.channelId to state) }
-        _unreadEvents.emit(UnreadEvent.Add(state))
         withContext(Dispatchers.IO) {
             cache.unreadStates().insertState(
                 EntityUnreadState(
@@ -137,26 +116,7 @@ class UnreadStoreImpl(
         }
     }
 
-    private val _unreadEvents = MutableSharedFlow<UnreadEvent>()
-    private val _mentionCountEvents = MutableSharedFlow<Pair<Long, MentionCountEvent>>()
-
     private var currentUserId: Long? = null
-
-    override fun observeUnreadState(channelId: Long): Flow<UnreadEvent> {
-        return _unreadEvents.filter { event ->
-            event.fold(
-                onAdd = { it.channelId == channelId },
-                onUpdate = { false },
-                onDelete = { it == channelId },
-            )
-        }
-    }
-
-    override fun observeMentionCount(channelId: Long): Flow<MentionCountEvent> {
-        return _mentionCountEvents
-            .filter { (eventGuildId) -> channelId == eventGuildId }
-            .map { (_, event) -> event }
-    }
 
     override suspend fun getChannel(channelId: Long): DomainUnreadState? {
         return withContext(Dispatchers.IO) {
@@ -176,7 +136,6 @@ class UnreadStoreImpl(
 
             currentUserId = event.data.user.id.value
             _states.value = states.associate { it.channelId to it.toDomain() }
-            states.forEach { _unreadEvents.emit(UnreadEvent.Add(it.toDomain())) }
             cache.unreadStates().replaceAllStates(states)
         }
 
@@ -215,7 +174,6 @@ class UnreadStoreImpl(
                     val state = states[channelId] ?: DomainUnreadState(channelId, 0, 0)
                     states + (channelId to state.copy(mentionCount = state.mentionCount + 1))
                 }
-                _mentionCountEvents.emit(channelId to MentionCountEvent.Update(1))
                 cache.unreadStates().incrementMentionCount(channelId)
             }
         }
@@ -234,7 +192,6 @@ class UnreadStoreImpl(
             val channelId = event.data.id.value
 
             _states.update { it - channelId }
-            _unreadEvents.emit(UnreadEvent.Delete(channelId))
             cache.unreadStates().deleteUnreadState(channelId)
         }
     }

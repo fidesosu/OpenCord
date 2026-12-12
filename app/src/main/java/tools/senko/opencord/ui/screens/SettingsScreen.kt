@@ -210,23 +210,12 @@ fun Settings(
             }
 
             item(key = "notifications") {
-                val notifications by viewModel.notifications.collectAsState()
-                SettingsSection(title = stringResource(R.string.settings_notifications)) {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.settings_notifications_enabled),
-                        subtitle = stringResource(R.string.settings_notifications_enabled_desc),
-                        checked = notifications.enabled,
-                        onCheckedChange = viewModel::setNotificationsEnabled,
-                    )
-                    HorizontalDivider()
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.settings_notifications_background),
-                        subtitle = stringResource(R.string.settings_notifications_background_desc),
-                        checked = notifications.background,
-                        onCheckedChange = viewModel::setBackgroundConnection,
-                    )
-                }
+                tools.senko.opencord.ui.screens.settings.NotificationSettingsSection(viewModel)
             }
+
+            item(key = "behaviour") { tools.senko.opencord.ui.screens.settings.BehaviourSettingsSection() }
+
+            item(key = "display") { tools.senko.opencord.ui.screens.settings.DisplaySettingsSection() }
 
             item(key = "appearance") {
                 val appearance by viewModel.appearance.collectAsState()

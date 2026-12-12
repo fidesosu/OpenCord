@@ -1,5 +1,8 @@
 package tools.senko.opencord.ui.screens.profile
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
+import tools.senko.opencord.rest.models.user.ApiConnectedAccount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -43,9 +46,10 @@ fun UserProfileSheet(
 ) {
     val viewModel: UserProfileViewModel = getLocalViewModel(parameters = { parametersOf(userId, guildId) })
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val developerMode = tools.senko.opencord.ui.util.rememberDeveloperMode()
 
-    LaunchedEffect(viewModel.openedDm) {
-        if (viewModel.openedDm) onDismiss()
+    LaunchedEffect(viewModel.navigatedAway) {
+        if (viewModel.navigatedAway) onDismiss()
     }
 
     ModalBottomSheet(
@@ -80,8 +84,7 @@ fun UserProfileSheet(
                         ?.takeIf { it.isNotBlank() }
                         ?.let { parser.render(it, null, null).toAnnotatedString() }
                 }
-                val accent = profile.profile?.accentColor?.let { Color(0xFF000000 or it.toLong()) }
-                    ?: MaterialTheme.colorScheme.primaryContainer
+                val accent = profileAccent(profile.profile?.accentColor)
 
                 Column(
                     modifier = Modifier
@@ -89,65 +92,23 @@ fun UserProfileSheet(
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding(),
                 ) {
-                    // Banner, with the avatar overlapping its bottom edge
-                    Box(modifier = Modifier.fillMaxWidth().height(150.dp)) {
-                        val banner = viewModel.bannerUrl
-                        if (banner != null) {
-                            OCImage(
-                                url = banner,
-                                size = OCSize(600, 240),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(110.dp),
-                            )
-                        } else {
-                            Box(Modifier.fillMaxWidth().height(110.dp).background(accent))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 16.dp)
-                                .align(Alignment.BottomStart)
-                                .size(84.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(5.dp),
-                        ) {
-                            OCImage(
-                                url = user.avatarUrl.replace("size=100", "size=256"),
-                                size = OCSize(256, 256),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            )
-                            viewModel.presence?.status?.let { status ->
-                                StatusBadge(
-                                    status = status,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(22.dp),
-                                )
-                            }
-                        }
-                    }
+                    ProfileBanner(
+                        bannerUrl = viewModel.bannerUrl,
+                        accentColor = accent,
+                        avatarUrl = user.avatarUrl,
+                        status = viewModel.presence?.status,
+                    )
 
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column {
-                            Text(
-                                text = profile.guildMember?.nick ?: user.displayName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            val handle = buildString {
-                                append(user.username)
-                                profile.profile?.pronouns?.takeIf { it.isNotBlank() }?.let { append(" • ").append(it) }
-                            }
-                            Text(
-                                text = handle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        ProfileName(
+                            name = profile.guildMember?.nick ?: user.displayName,
+                            username = user.username,
+                            pronouns = profile.profile?.pronouns,
+                            badges = profile.badges,
+                        )
 
                         activityText(viewModel.presence)?.let {
                             Text(text = it, style = MaterialTheme.typography.bodyMedium)
@@ -187,28 +148,33 @@ fun UserProfileSheet(
                             )
                         }
 
-                        if (viewModel.mutualGuildNames.isNotEmpty()) {
-                            ProfileSection(stringResource(R.string.profile_mutual_servers, viewModel.mutualGuildNames.size)) {
-                                Text(
-                                    text = viewModel.mutualGuildNames.joinToString(", "),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                        // On your own profile, every server would be "mutual"
+                        if (!viewModel.isSelf && viewModel.mutualGuilds.isNotEmpty()) {
+                            ProfileSection(stringResource(R.string.profile_mutual_servers, viewModel.mutualGuilds.size)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for (guild in viewModel.mutualGuilds) {
+                                        MutualGuildChip(guild, onClick = { viewModel.openGuild(guild.id) })
+                                    }
+                                }
                             }
                         }
 
                         if (profile.connectedAccounts.isNotEmpty()) {
                             ProfileSection(stringResource(R.string.profile_connections)) {
                                 for (account in profile.connectedAccounts) {
-                                    Text(
-                                        text = "${account.type.replaceFirstChar { it.uppercase() }}: ${account.name}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
+                                    ConnectionRow(account)
                                 }
                             }
                         }
 
-                        TextButton(onClick = viewModel::copyId) {
-                            Text(stringResource(R.string.message_action_copy_id))
+                        // IDs are for developers: only with Discord's developer mode on
+                        if (developerMode) {
+                            TextButton(onClick = viewModel::copyId) {
+                                Text(stringResource(R.string.message_action_copy_id))
+                            }
                         }
                     }
                 }
@@ -244,24 +210,78 @@ private fun ProfileActions(viewModel: UserProfileViewModel) {
     }
 }
 
+/** A server both users are in: its icon (or initials) and name; tapping it shows the server */
 @Composable
-private fun ProfileSection(title: String, content: @Composable () -> Unit) {
+private fun MutualGuildChip(guild: UserProfileViewModel.MutualGuild, onClick: () -> Unit) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+            ) {
+                if (guild.iconUrl != null) {
+                    OCImage(
+                        url = guild.iconUrl,
+                        size = OCSize(64, 64),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = guild.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Text(guild.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** A linked account: where it is, its name, and whether that service verified it */
+@Composable
+private fun ConnectionRow(account: ApiConnectedAccount) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(vertical = 2.dp),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Text(
-                text = title.uppercase(),
+                text = account.type.replaceFirstChar { it.uppercase() },
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             )
-            content()
+        }
+        Text(
+            text = account.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (account.verified) {
+            Icon(
+                painter = painterResource(R.drawable.ic_verified),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
